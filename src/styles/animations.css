@@ -1,0 +1,43 @@
+/* Motion layer: View Transitions for analytical views & command palette @starting-style */
+
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(workspace-stage),
+  ::view-transition-new(workspace-stage),
+  ::view-transition-old(vat-stage),
+  ::view-transition-new(vat-stage) {
+    animation-duration: 210ms;
+    animation-timing-function: var(--ease-out);
+  }
+
+  dialog.command-dialog {
+    opacity: 0;
+    transform: scale(0.96) translateY(-6px);
+    transition:
+      opacity 180ms var(--ease-out),
+      transform 200ms var(--ease-out),
+      overlay 200ms allow-discrete,
+      display 200ms allow-discrete;
+  }
+
+  dialog.command-dialog[open] {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+
+    @starting-style {
+      opacity: 0;
+      transform: scale(0.96) translateY(-6px);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+
+  dialog.command-dialog {
+    transition: opacity 140ms ease;
+  }
+}

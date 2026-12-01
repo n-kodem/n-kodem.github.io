@@ -21,6 +21,7 @@ interface DossierInspectorProps {
   onSelectEntity: (id: string) => void;
   activeView: WorkspaceView;
   onSelectView: (view: WorkspaceView) => void;
+  onReturnToProfile: () => void;
 }
 
 export function DossierInspector({
@@ -30,6 +31,7 @@ export function DossierInspector({
   onSelectEntity,
   activeView,
   onSelectView,
+  onReturnToProfile,
 }: DossierInspectorProps) {
   const entity = GRAPH_ENTITIES.find((e) => e.id === selectedId) ?? GRAPH_ENTITIES[0];
   const isSubject = entity.id === 'subject';
@@ -69,7 +71,7 @@ export function DossierInspector({
           <button
             type="button"
             className="dossier-back-btn"
-            onClick={() => onSelectEntity('subject')}
+            onClick={onReturnToProfile}
           >
             {copy.inspector.backToSubject}
           </button>
@@ -221,7 +223,10 @@ export function DossierInspector({
                   key={edge.id}
                   type="button"
                   className={`connected-chip cat-${other.category}`}
-                  onClick={() => onSelectEntity(other.id)}
+                  onClick={() => {
+                    if (other.id === 'subject') onReturnToProfile();
+                    else onSelectEntity(other.id);
+                  }}
                 >
                   <span className="mono">
                     {dir} {other.code[locale]}

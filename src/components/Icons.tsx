@@ -179,3 +179,11 @@ export function GridIcon({ size = 15 }: IconProps) {
     </svg>
   );
 }
+
+export function ChevronDownIcon({ size = 15 }: IconProps) {
+  return (
+    <svg {...baseProps(size)}>
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  );
+}

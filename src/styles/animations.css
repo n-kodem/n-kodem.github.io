@@ -43,6 +43,10 @@
     transform: none;
   }
 
+  .table-row-chevron {
+    transition: none;
+  }
+
   dialog.command-dialog {
     transition: opacity 140ms ease;
   }

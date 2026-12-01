@@ -42,13 +42,19 @@ export function App() {
   }, [category, maxYear, selectedSkill]);
 
   const selectView = useCallback(
-    (nextView: WorkspaceView) => {
-      if (nextView === activeView) return;
-      const autoEntityId =
-        nextView === 'vat' ? 'ambii-2024' : nextView === 'life' ? 'proj-gol' : null;
+    (nextView: WorkspaceView, overrideEntityId?: string) => {
+      const nextEntityId =
+        overrideEntityId ??
+        (nextView === 'vat' ? 'ambii-2024' : nextView === 'life' ? 'proj-gol' : null);
+
+      if (nextView === activeView) {
+        if (nextEntityId) setSelectedId(nextEntityId);
+        return;
+      }
+
       const applySelection = () => {
         setActiveView(nextView);
-        if (autoEntityId) setSelectedId(autoEntityId);
+        if (nextEntityId) setSelectedId(nextEntityId);
       };
       const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       const doc = document as Document & {
@@ -64,6 +70,8 @@ export function App() {
     },
     [activeView]
   );
+
+  const returnToProfile = useCallback(() => selectView('graph', 'subject'), [selectView]);
 
   const resetAllFilters = useCallback(() => {
     setCategory('all');
@@ -104,6 +112,11 @@ export function App() {
   }, [paletteOpen, selectView]);
 
   const showFilterRail = activeView === 'graph' || activeView === 'dossier';
+  const mainClass = !showFilterRail
+    ? 'workspace-main workspace-main-wide'
+    : activeView === 'dossier'
+      ? 'workspace-main workspace-main-dossier'
+      : 'workspace-main';
 
   return (
     <div className="workbench-shell">
@@ -118,15 +131,12 @@ export function App() {
         onToggleTheme={toggleTheme}
         activeView={activeView}
         onSelectView={selectView}
-        onSelectSubject={() => {
-          setSelectedId('subject');
-          selectView('graph');
-        }}
+        onSelectSubject={returnToProfile}
         onOpenPalette={() => setPaletteOpen(true)}
         copy={copy}
       />
 
-      <main className={showFilterRail ? 'workspace-main' : 'workspace-main workspace-main-wide'}>
+      <main className={mainClass}>
         {showFilterRail && (
           <FilterRail
             locale={locale}
@@ -183,6 +193,7 @@ export function App() {
               selectedId={selectedId}
               onSelectEntity={setSelectedId}
               onResetFilters={resetAllFilters}
+              onSelectView={selectView}
             />
           )}
         </div>
@@ -194,6 +205,7 @@ export function App() {
           onSelectEntity={setSelectedId}
           activeView={activeView}
           onSelectView={selectView}
+          onReturnToProfile={returnToProfile}
         />
       </main>
 

@@ -1,12 +1,20 @@
-import { useId, useMemo, useState } from 'react';
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   GRAPH_ENTITIES,
   TOOLBOX_GROUPS,
   type Locale,
   type WorkbenchCopy,
+  type WorkspaceView,
 } from '../data/graphModel';
 import { CopyButton } from './CopyButton';
-import { ArrowUpRightIcon, DownloadIcon } from './Icons';
+import {
+  ArrowUpRightIcon,
+  ChevronDownIcon,
+  DownloadIcon,
+  GitHubIcon,
+  GridIcon,
+  ScatterIcon,
+} from './Icons';
 
 type SortKey = 'code' | 'name' | 'period';
 type SortDir = 'ascending' | 'descending';
@@ -18,6 +26,7 @@ interface DossierTableViewProps {
   selectedId: string;
   onSelectEntity: (id: string) => void;
   onResetFilters: () => void;
+  onSelectView: (view: WorkspaceView) => void;
 }
 
 export function DossierTableView({
@@ -27,11 +36,40 @@ export function DossierTableView({
   selectedId,
   onSelectEntity,
   onResetFilters,
+  onSelectView,
 }: DossierTableViewProps) {
   const captionId = useId();
   const [sortKey, setSortKey] = useState<SortKey>('period');
   const [sortDir, setSortDir] = useState<SortDir>('descending');
   const [sortAnnouncement, setSortAnnouncement] = useState('');
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const prevSelectedRef = useRef(selectedId);
+
+  useEffect(() => {
+    if (selectedId === prevSelectedRef.current) return;
+    prevSelectedRef.current = selectedId;
+    if (selectedId === 'subject' || selectedId === 'contact-node') {
+      setExpandedId(null);
+      return;
+    }
+    setExpandedId(selectedId);
+    requestAnimationFrame(() => {
+      document.getElementById(`dossier-row-${selectedId}`)?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'nearest',
+      });
+    });
+  }, [selectedId]);
+
+  const handleRowClick = (id: string) => {
+    if (expandedId === id) {
+      setExpandedId(null);
+      return;
+    }
+    prevSelectedRef.current = id;
+    setExpandedId(id);
+    onSelectEntity(id);
+  };
 
   const rows = useMemo(() => {
     const collator = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' });
@@ -138,36 +176,129 @@ export function DossierTableView({
             ) : (
               rows.map((ent) => {
                 const isSelected = selectedId === ent.id;
+                const isExpanded = expandedId === ent.id;
+                const hasRowActions = Boolean(
+                  ent.launchView === 'vat' ||
+                    ent.launchView === 'life' ||
+                    ent.repoUrl ||
+                    (ent.externalUrl && ent.externalLabel)
+                );
+                const rowClass = [
+                  isSelected ? 'is-selected' : '',
+                  isExpanded ? 'is-expanded' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ');
                 return (
-                  <tr
-                    key={ent.id}
-                    className={isSelected ? 'is-selected' : undefined}
-                    onClick={() => onSelectEntity(ent.id)}
-                  >
-                    <th scope="row" className="mono tabular">
-                      <span className={`table-code cat-${ent.category}`}>{ent.code[locale]}</span>
-                    </th>
-                    <td data-label={copy.table.cols.name}>
-                      <button
-                        type="button"
-                        className="table-entity-trigger"
-                        aria-pressed={isSelected}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onSelectEntity(ent.id);
-                        }}
-                      >
-                        <span className="table-entity-title">{ent.title[locale]}</span>
-                      </button>
-                      <div className="table-entity-sub">{ent.subtitle[locale]}</div>
-                    </td>
-                    <td data-label={copy.table.cols.period} className="mono tabular col-nowrap" data-value={ent.yearStart}>
-                      {ent.period[locale]}
-                    </td>
-                    <td data-label={copy.table.cols.stack} className="table-stack-cell mono">
-                      {ent.stack.slice(0, 5).join(' · ')}
-                    </td>
-                  </tr>
+                  <Fragment key={ent.id}>
+                    <tr
+                      id={`dossier-row-${ent.id}`}
+                      className={rowClass || undefined}
+                      onClick={() => handleRowClick(ent.id)}
+                    >
+                      <th scope="row" className="mono tabular">
+                        <span className={`table-code cat-${ent.category}`}>{ent.code[locale]}</span>
+                      </th>
+                      <td data-label={copy.table.cols.name}>
+                        <button
+                          type="button"
+                          className="table-entity-trigger"
+                          aria-pressed={isSelected}
+                          aria-expanded={isExpanded}
+                          aria-controls={isExpanded ? `table-detail-${ent.id}` : undefined}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleRowClick(ent.id);
+                          }}
+                        >
+                          <span className="table-entity-title">{ent.title[locale]}</span>
+                          <span
+                            className={isExpanded ? 'table-row-chevron is-open' : 'table-row-chevron'}
+                            aria-hidden="true"
+                          >
+                            <ChevronDownIcon size={15} />
+                          </span>
+                        </button>
+                        <div className="table-entity-sub">{ent.subtitle[locale]}</div>
+                      </td>
+                      <td data-label={copy.table.cols.period} className="mono tabular col-nowrap" data-value={ent.yearStart}>
+                        {ent.period[locale]}
+                      </td>
+                      <td data-label={copy.table.cols.stack} className="table-stack-cell mono">
+                        {ent.stack.slice(0, 5).join(' · ')}
+                      </td>
+                    </tr>
+
+                    {isExpanded && (
+                      <tr id={`table-detail-${ent.id}`} className="table-detail-row">
+                        <td colSpan={4} className="table-detail-cell">
+                          <div className="table-detail-body" onClick={(e) => e.stopPropagation()}>
+                            <div className="table-detail-story">
+                              {ent.story[locale].map((paragraph) => (
+                                <p key={paragraph}>{paragraph}</p>
+                              ))}
+                            </div>
+                            <div className="table-detail-highlights">
+                              <h3 className="dossier-section-title">{copy.inspector.highlightsHeading}</h3>
+                              <ul className="dossier-bullets">
+                                {ent.highlights[locale].map((point) => (
+                                  <li key={point}>{point}</li>
+                                ))}
+                              </ul>
+                            </div>
+                            <div className="table-detail-stack mono">{ent.stack.join(' · ')}</div>
+                            {hasRowActions && (
+                              <div className="dossier-actions-row">
+                                {ent.launchView === 'vat' && (
+                                  <button
+                                    type="button"
+                                    className="btn btn-compact btn-primary"
+                                    onClick={() => onSelectView('vat')}
+                                  >
+                                    <ScatterIcon size={14} />
+                                    <span>{copy.inspector.openVatLab}</span>
+                                  </button>
+                                )}
+                                {ent.launchView === 'life' && (
+                                  <button
+                                    type="button"
+                                    className="btn btn-compact btn-primary"
+                                    onClick={() => onSelectView('life')}
+                                  >
+                                    <GridIcon size={14} />
+                                    <span>{copy.inspector.openLifeLab}</span>
+                                  </button>
+                                )}
+                                {ent.repoUrl && (
+                                  <a
+                                    className="btn btn-compact"
+                                    href={ent.repoUrl}
+                                    target="_blank"
+                                    rel="noreferrer noopener"
+                                  >
+                                    <GitHubIcon size={14} />
+                                    <span>{copy.inspector.openRepo}</span>
+                                    <ArrowUpRightIcon size={13} />
+                                  </a>
+                                )}
+                                {ent.externalUrl && ent.externalLabel && (
+                                  <a
+                                    className="btn btn-compact"
+                                    href={ent.externalUrl}
+                                    target="_blank"
+                                    rel="noreferrer noopener"
+                                  >
+                                    <span>{ent.externalLabel[locale]}</span>
+                                    <ArrowUpRightIcon size={13} />
+                                  </a>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
                 );
               })
             )}

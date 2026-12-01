@@ -1474,6 +1474,52 @@ th[aria-sort='descending'] .sort-arrow::after {
   border-radius: 2px;
 }
 
+.table-row-chevron {
+  display: none;
+  flex: none;
+  color: var(--ink-muted);
+  transition: transform 160ms var(--ease-out), color 140ms ease;
+}
+
+.table-row-chevron.is-open {
+  transform: rotate(180deg);
+  color: var(--accent-verdigris-ink);
+}
+
+.table-detail-row {
+  display: none;
+}
+
+.table-detail-cell {
+  padding: 0.7rem 0.9rem 0.95rem;
+  border-bottom: 1.5px solid var(--rule-strong);
+}
+
+.table-detail-body {
+  display: grid;
+  gap: 0.75rem;
+  max-inline-size: 56ch;
+}
+
+.table-detail-story {
+  display: grid;
+  gap: 0.5rem;
+  font-size: 0.86rem;
+  color: var(--ink-secondary);
+}
+
+.table-detail-highlights {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.table-detail-stack {
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+  padding-top: 0.45rem;
+  border-top: 1px solid var(--rule-soft);
+}
+
 .ledger-row-trigger {
   text-decoration: underline;
   text-underline-offset: 2px;
@@ -1791,7 +1837,7 @@ dialog.command-dialog::backdrop {
   .hud-btn:hover,
   .dialog-close-btn:hover,
   .rail-entity-item:hover,
-  .analytical-table tbody tr:hover {
+  .analytical-table tbody tr:not(.table-detail-row):hover {
     background: var(--bg-band);
     color: var(--ink);
   }
@@ -1831,10 +1877,27 @@ dialog.command-dialog::backdrop {
     border-bottom: 1.5px solid var(--rule-strong);
   }
 
+  .analytical-table tbody tr.is-expanded {
+    padding-bottom: 0.45rem;
+    border-bottom: 0;
+  }
+
+  .analytical-table tbody tr.table-detail-row {
+    display: block;
+    padding: 0.1rem 0.75rem 0.85rem;
+    border-bottom: 1.5px solid var(--rule-strong);
+  }
+
   .analytical-table tbody th[scope='row'],
   .analytical-table tbody td {
     padding: 0.2rem 0;
     border: 0;
+  }
+
+  .analytical-table tbody tr.table-detail-row td.table-detail-cell {
+    padding: 0.55rem 0 0;
+    border-top: 1px solid var(--rule-soft);
+    border-bottom: 0;
   }
 
   .analytical-table tbody td[data-label]::before {
@@ -1971,6 +2034,42 @@ dialog.command-dialog::backdrop {
 
   .workspace-stage {
     border-bottom: 1.5px solid var(--rule-strong);
+  }
+
+  .workspace-main-dossier .dossier-inspector {
+    display: none;
+  }
+
+  .workspace-main-dossier .workspace-stage {
+    border-bottom: 0;
+  }
+
+  .table-entity-trigger {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    width: 100%;
+  }
+
+  .table-row-chevron {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .analytical-table tbody tr.is-expanded {
+    border-bottom: 0;
+  }
+
+  .analytical-table tbody tr.is-expanded > th,
+  .analytical-table tbody tr.is-expanded > td {
+    border-bottom: 0;
+  }
+
+  .table-detail-row {
+    display: table-row;
+    background: var(--bg-subtle);
+    cursor: default;
   }
 
   .dossier-inspector {

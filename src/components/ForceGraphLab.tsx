@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { Locale } from '../data/graphModel';
 import type { ResolvedTheme } from '../hooks/useTheme';
-import { CodeIcon, GraphIcon, ScatterIcon, TableIcon } from './Icons';
+import { ScatterIcon } from './Icons';
 
 type LabTab = 'graph' | 'ledger' | 'schema';
 
@@ -202,10 +202,9 @@ function getNodeMetrics(w: number) {
 interface ForceGraphLabProps {
   locale: Locale;
   resolvedTheme: ResolvedTheme;
-  expanded?: boolean;
 }
 
-export function ForceGraphLab({ locale, resolvedTheme, expanded = false }: ForceGraphLabProps) {
+export function ForceGraphLab({ locale, resolvedTheme }: ForceGraphLabProps) {
   const [tab, setTab] = useState<LabTab>('graph');
   const [selectedId, setSelectedId] = useState<string>('B');
   const [isolateLoop, setIsolateLoop] = useState<boolean>(true);
@@ -731,19 +730,8 @@ export function ForceGraphLab({ locale, resolvedTheme, expanded = false }: Force
   const selectedEntity = ENTITIES.find((e) => e.id === selectedId) ?? ENTITIES[0];
 
   return (
-    <div className={expanded ? 'specimen-shell specimen-shell-expanded' : 'specimen-shell'}>
-      <div className="specimen-top">
-        <span className="specimen-title-code">
-          {locale === 'en'
-            ? 'VAT carousel flow simulator'
-            : 'Symulator przepływów VAT'}
-        </span>
-        <span className="badge-synthetic">
-          {locale === 'en' ? 'Sample data' : 'Przykładowe dane'}
-        </span>
-      </div>
-
-      <div className="specimen-controls">
+    <div className="specimen-shell">
+      <div className="specimen-toolbar">
         <div
           className="tab-group"
           role="tablist"
@@ -751,6 +739,7 @@ export function ForceGraphLab({ locale, resolvedTheme, expanded = false }: Force
           onKeyDown={handleTabKeyDown}
         >
           <button
+            id="vat-tab-graph"
             ref={(el) => {
               tabButtonRefs.current[0] = el;
             }}
@@ -758,13 +747,14 @@ export function ForceGraphLab({ locale, resolvedTheme, expanded = false }: Force
             role="tab"
             className="tab-btn"
             aria-selected={tab === 'graph'}
+            aria-controls="vat-stage-panel"
             tabIndex={tab === 'graph' ? 0 : -1}
             onClick={() => switchTab('graph')}
           >
-            <GraphIcon size={14} />
-            <span>{locale === 'en' ? 'Force Graph' : 'Graf fizyczny'}</span>
+            {locale === 'en' ? 'Force Graph' : 'Graf fizyczny'}
           </button>
           <button
+            id="vat-tab-ledger"
             ref={(el) => {
               tabButtonRefs.current[1] = el;
             }}
@@ -772,13 +762,14 @@ export function ForceGraphLab({ locale, resolvedTheme, expanded = false }: Force
             role="tab"
             className="tab-btn"
             aria-selected={tab === 'ledger'}
+            aria-controls="vat-stage-panel"
             tabIndex={tab === 'ledger' ? 0 : -1}
             onClick={() => switchTab('ledger')}
           >
-            <TableIcon size={14} />
-            <span>{locale === 'en' ? 'Ledger' : 'Tabela'}</span>
+            {locale === 'en' ? 'Ledger' : 'Tabela'}
           </button>
           <button
+            id="vat-tab-schema"
             ref={(el) => {
               tabButtonRefs.current[2] = el;
             }}
@@ -786,15 +777,18 @@ export function ForceGraphLab({ locale, resolvedTheme, expanded = false }: Force
             role="tab"
             className="tab-btn"
             aria-selected={tab === 'schema'}
+            aria-controls="vat-stage-panel"
             tabIndex={tab === 'schema' ? 0 : -1}
             onClick={() => switchTab('schema')}
           >
-            <CodeIcon size={14} />
-            <span>FastAPI</span>
+            FastAPI
           </button>
         </div>
 
         <div className="physics-actions">
+          <span className="specimen-sample-note mono">
+            {locale === 'en' ? 'Sample data' : 'Przykładowe dane'}
+          </span>
           {tab === 'graph' && (
             <button
               type="button"
@@ -822,7 +816,14 @@ export function ForceGraphLab({ locale, resolvedTheme, expanded = false }: Force
         </div>
       </div>
 
-      <div ref={stageRef} className="vat-stage" tabIndex={-1}>
+      <div
+        id="vat-stage-panel"
+        ref={stageRef}
+        className="vat-stage"
+        role="tabpanel"
+        aria-labelledby={`vat-tab-${tab}`}
+        tabIndex={-1}
+      >
         {tab === 'graph' && (
           <div className="force-canvas-wrap">
             <canvas
@@ -928,21 +929,18 @@ export function ForceGraphLab({ locale, resolvedTheme, expanded = false }: Force
             {selectedEntity.id}: {selectedEntity.name}
           </div>
           <div className="specimen-inspector-meta tabular">
-            {selectedEntity.code} · {selectedEntity.role[locale]} · {selectedEntity.turnoverPln}
+            {selectedEntity.role[locale]} · {selectedEntity.turnoverPln}
           </div>
         </div>
         <span
-          className="badge-synthetic"
-          style={
-            selectedEntity.inCycle
-              ? undefined
-              : { borderColor: 'var(--accent-verdigris)', color: 'var(--accent-verdigris-ink)' }
+          className={
+            selectedEntity.inCycle ? 'specimen-status is-loop mono' : 'specimen-status mono'
           }
         >
           {selectedEntity.inCycle
             ? locale === 'en'
-              ? 'Loop: A → B → C → A'
-              : 'Pętla: A → B → C → A'
+              ? 'Loop A→B→C→A'
+              : 'Pętla A→B→C→A'
             : locale === 'en'
               ? 'No loop'
               : 'Bez pętli'}

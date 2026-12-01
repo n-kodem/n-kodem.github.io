@@ -12,7 +12,6 @@ import {
   GitHubIcon,
   GridIcon,
   ScatterIcon,
-  TableIcon,
 } from './Icons';
 
 interface DossierInspectorProps {
@@ -51,6 +50,15 @@ export function DossierInspector({
       : 'Cześć, jestem Nikodem. Jestem Fullstack Developerem.'
     : entity.title[locale];
 
+  const hasActions =
+    !isSubject &&
+    Boolean(
+      (entity.launchView === 'vat' && activeView !== 'vat') ||
+        (entity.launchView === 'life' && activeView !== 'life') ||
+        entity.repoUrl ||
+        (entity.externalUrl && entity.externalLabel)
+    );
+
   return (
     <aside className="dossier-inspector" aria-label={entity.title[locale]}>
       <div className="dossier-top-row">
@@ -68,20 +76,13 @@ export function DossierInspector({
         )}
       </div>
 
-      {activeView === 'vat' && (
-        <div className="dossier-mode-note">{copy.inspector.vatModeHint}</div>
-      )}
-      {activeView === 'life' && (
-        <div className="dossier-mode-note">{copy.inspector.lifeModeHint}</div>
-      )}
-
       <div className="dossier-scroll">
         <h1 className={isSubject ? 'dossier-h1 is-subject' : 'dossier-h1'}>
           {headlineText}
         </h1>
         <p className="dossier-subtitle">{entity.subtitle[locale]}</p>
 
-        <p className="dossier-summary">{entity.summary[locale]}</p>
+        {isSubject && <p className="dossier-summary">{entity.summary[locale]}</p>}
 
         {isSubject && (
           <>
@@ -124,20 +125,24 @@ export function DossierInspector({
           </>
         )}
 
-        <div className="dossier-narrative">
-          {entity.story[locale].map((paragraph) => (
-            <p key={paragraph}>{paragraph}</p>
-          ))}
-        </div>
+        {!isSubject && (
+          <>
+            <div className="dossier-narrative">
+              {entity.story[locale].map((paragraph) => (
+                <p key={paragraph}>{paragraph}</p>
+              ))}
+            </div>
 
-        <div className="dossier-section">
-          <h2 className="dossier-section-title">{copy.inspector.highlightsHeading}</h2>
-          <ul className="dossier-bullets">
-            {entity.highlights[locale].map((point) => (
-              <li key={point}>{point}</li>
-            ))}
-          </ul>
-        </div>
+            <div className="dossier-section">
+              <h2 className="dossier-section-title">{copy.inspector.highlightsHeading}</h2>
+              <ul className="dossier-bullets">
+                {entity.highlights[locale].map((point) => (
+                  <li key={point}>{point}</li>
+                ))}
+              </ul>
+            </div>
+          </>
+        )}
 
         <div className="dossier-stack-line mono">{entity.stack.join(' · ')}</div>
 
@@ -159,73 +164,55 @@ export function DossierInspector({
           </div>
         )}
 
-        <div className="dossier-actions-row">
-          {entity.launchView === 'vat' && activeView !== 'vat' && (
-            <button
-              type="button"
-              className="btn btn-compact btn-primary"
-              onClick={() => onSelectView('vat')}
-            >
-              <ScatterIcon size={14} />
-              <span>{copy.inspector.openVatLab}</span>
-            </button>
-          )}
-          {entity.launchView === 'life' && activeView !== 'life' && (
-            <button
-              type="button"
-              className="btn btn-compact btn-primary"
-              onClick={() => onSelectView('life')}
-            >
-              <GridIcon size={14} />
-              <span>{copy.inspector.openLifeLab}</span>
-            </button>
-          )}
-          {isSubject && activeView === 'graph' && (
-            <button
-              type="button"
-              className="btn btn-compact"
-              onClick={() => onSelectView('life')}
-            >
-              <GridIcon size={14} />
-              <span>{copy.inspector.openLifeLab}</span>
-            </button>
-          )}
-          {isSubject && activeView !== 'dossier' && (
-            <button
-              type="button"
-              className="btn btn-compact"
-              onClick={() => onSelectView('dossier')}
-            >
-              <TableIcon size={14} />
-              <span>{copy.inspector.openDossier}</span>
-            </button>
-          )}
-          {entity.repoUrl && (
-            <a
-              className="btn btn-compact"
-              href={entity.repoUrl}
-              target="_blank"
-              rel="noreferrer noopener"
-            >
-              <GitHubIcon size={14} />
-              <span>{copy.inspector.openRepo}</span>
-              <ArrowUpRightIcon size={13} />
-            </a>
-          )}
-          {entity.externalUrl && entity.externalLabel && (
-            <a
-              className="btn btn-compact"
-              href={entity.externalUrl}
-              target="_blank"
-              rel="noreferrer noopener"
-            >
-              <span>{entity.externalLabel[locale]}</span>
-              <ArrowUpRightIcon size={13} />
-            </a>
-          )}
-        </div>
+        {hasActions && (
+          <div className="dossier-actions-row">
+            {entity.launchView === 'vat' && activeView !== 'vat' && (
+              <button
+                type="button"
+                className="btn btn-compact btn-primary"
+                onClick={() => onSelectView('vat')}
+              >
+                <ScatterIcon size={14} />
+                <span>{copy.inspector.openVatLab}</span>
+              </button>
+            )}
+            {entity.launchView === 'life' && activeView !== 'life' && (
+              <button
+                type="button"
+                className="btn btn-compact btn-primary"
+                onClick={() => onSelectView('life')}
+              >
+                <GridIcon size={14} />
+                <span>{copy.inspector.openLifeLab}</span>
+              </button>
+            )}
+            {entity.repoUrl && (
+              <a
+                className="btn btn-compact"
+                href={entity.repoUrl}
+                target="_blank"
+                rel="noreferrer noopener"
+              >
+                <GitHubIcon size={14} />
+                <span>{copy.inspector.openRepo}</span>
+                <ArrowUpRightIcon size={13} />
+              </a>
+            )}
+            {entity.externalUrl && entity.externalLabel && (
+              <a
+                className="btn btn-compact"
+                href={entity.externalUrl}
+                target="_blank"
+                rel="noreferrer noopener"
+              >
+                <span>{entity.externalLabel[locale]}</span>
+                <ArrowUpRightIcon size={13} />
+              </a>
+            )}
+          </div>
+        )}
 
-        {connections.length > 0 && (
+        {!isSubject && connections.length > 0 && (
           <div className="dossier-section">
             <h2 className="dossier-section-title">{copy.inspector.connectedHeading}</h2>
             <div className="connected-chips">

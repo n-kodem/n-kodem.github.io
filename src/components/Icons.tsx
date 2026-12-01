@@ -78,34 +78,6 @@ export function GitHubIcon({ size = 16 }: IconProps) {
   );
 }
 
-export function GraphIcon({ size = 15 }: IconProps) {
-  return (
-    <svg {...baseProps(size)}>
-      <circle cx="6" cy="6" r="2.5" />
-      <circle cx="18" cy="6" r="2.5" />
-      <circle cx="12" cy="18" r="2.5" />
-      <path d="M8.5 6h7M16.8 8.2l-3.6 7.6M7.2 8.2l3.6 7.6" />
-    </svg>
-  );
-}
-
-export function TableIcon({ size = 15 }: IconProps) {
-  return (
-    <svg {...baseProps(size)}>
-      <rect x="3" y="4" width="18" height="16" rx="2" />
-      <path d="M3 10h18M9 10v10" />
-    </svg>
-  );
-}
-
-export function CodeIcon({ size = 15 }: IconProps) {
-  return (
-    <svg {...baseProps(size)}>
-      <path d="m8 9-4 3 4 3M16 9l4 3-4 3M13 6l-2 12" />
-    </svg>
-  );
-}
-
 export function PlayIcon({ size = 15 }: IconProps) {
   return (
     <svg {...baseProps(size)}>
@@ -119,15 +91,6 @@ export function PauseIcon({ size = 15 }: IconProps) {
     <svg {...baseProps(size)}>
       <rect x="6" y="4" width="4" height="16" />
       <rect x="14" y="4" width="4" height="16" />
-    </svg>
-  );
-}
-
-export function StepIcon({ size = 15 }: IconProps) {
-  return (
-    <svg {...baseProps(size)}>
-      <polygon points="5 4 15 12 5 20 5 4" />
-      <line x1="19" y1="5" x2="19" y2="19" />
     </svg>
   );
 }

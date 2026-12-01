@@ -2,14 +2,13 @@ import { useId, useMemo, useState } from 'react';
 import {
   GRAPH_ENTITIES,
   TOOLBOX_GROUPS,
-  type EntityCategory,
   type Locale,
   type WorkbenchCopy,
 } from '../data/graphModel';
 import { CopyButton } from './CopyButton';
-import { ArrowUpRightIcon, DownloadIcon, GitHubIcon } from './Icons';
+import { ArrowUpRightIcon, DownloadIcon } from './Icons';
 
-type SortKey = 'code' | 'name' | 'category' | 'period';
+type SortKey = 'code' | 'name' | 'period';
 type SortDir = 'ascending' | 'descending';
 
 interface DossierTableViewProps {
@@ -18,24 +17,8 @@ interface DossierTableViewProps {
   visibleIds: Set<string>;
   selectedId: string;
   onSelectEntity: (id: string) => void;
+  onResetFilters: () => void;
 }
-
-const CATEGORY_LABELS: Record<Locale, Record<EntityCategory, string>> = {
-  en: {
-    subject: 'Profile',
-    commercial: 'Experience',
-    project: 'Projects',
-    education: 'Education',
-    dispatch: 'Contact',
-  },
-  pl: {
-    subject: 'Profil',
-    commercial: 'Doświadczenie',
-    project: 'Projekty',
-    education: 'Edukacja',
-    dispatch: 'Kontakt',
-  },
-};
 
 export function DossierTableView({
   locale,
@@ -43,6 +26,7 @@ export function DossierTableView({
   visibleIds,
   selectedId,
   onSelectEntity,
+  onResetFilters,
 }: DossierTableViewProps) {
   const captionId = useId();
   const [sortKey, setSortKey] = useState<SortKey>('period');
@@ -64,9 +48,6 @@ export function DossierTableView({
       }
       if (sortKey === 'code') {
         return factor * collator.compare(a.code[locale], b.code[locale]);
-      }
-      if (sortKey === 'category') {
-        return factor * collator.compare(CATEGORY_LABELS[locale][a.category], CATEGORY_LABELS[locale][b.category]);
       }
       return factor * collator.compare(a.title[locale], b.title[locale]);
     });
@@ -125,16 +106,6 @@ export function DossierTableView({
                   <span className="sort-arrow" aria-hidden="true" />
                 </button>
               </th>
-              <th scope="col" aria-sort={sortKey === 'category' ? sortDir : undefined}>
-                <button
-                  type="button"
-                  aria-description="Sortable"
-                  onClick={() => handleSort('category', copy.table.cols.category)}
-                >
-                  <span>{copy.table.cols.category}</span>
-                  <span className="sort-arrow" aria-hidden="true" />
-                </button>
-              </th>
               <th scope="col" aria-sort={sortKey === 'period' ? sortDir : undefined}>
                 <button
                   type="button"
@@ -151,8 +122,17 @@ export function DossierTableView({
           <tbody>
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={5} style={{ textAlign: 'center', padding: '1.5rem', color: 'var(--ink-muted)' }}>
-                  {copy.table.emptyNotice}
+                <td colSpan={4} className="table-empty-cell">
+                  <div className="table-empty-wrap">
+                    <span>{copy.table.emptyNotice}</span>
+                    <button
+                      type="button"
+                      className="btn btn-compact table-empty-reset"
+                      onClick={onResetFilters}
+                    >
+                      {copy.rail.resetLabel}
+                    </button>
+                  </div>
                 </td>
               </tr>
             ) : (
@@ -181,15 +161,10 @@ export function DossierTableView({
                       </button>
                       <div className="table-entity-sub">{ent.subtitle[locale]}</div>
                     </td>
-                    <td data-label={copy.table.cols.category} className="col-nowrap">
-                      <span className="mono" style={{ fontSize: '0.75rem' }}>
-                        {CATEGORY_LABELS[locale][ent.category]}
-                      </span>
-                    </td>
                     <td data-label={copy.table.cols.period} className="mono tabular col-nowrap" data-value={ent.yearStart}>
                       {ent.period[locale]}
                     </td>
-                    <td data-label={copy.table.cols.stack} className="mono" style={{ fontSize: '0.74rem', color: 'var(--ink-muted)' }}>
+                    <td data-label={copy.table.cols.stack} className="table-stack-cell mono">
                       {ent.stack.slice(0, 5).join(' · ')}
                     </td>
                   </tr>
@@ -203,7 +178,7 @@ export function DossierTableView({
       <div className="dossier-subgrid">
         <div>
           <h2 className="sub-ledger-title">{copy.table.toolboxHeading}</h2>
-          <div className="toolbox-rows" style={{ marginTop: 0, borderTop: 0 }}>
+          <div className="toolbox-rows">
             {TOOLBOX_GROUPS.map((grp) => (
               <div key={grp.id} className="toolbox-row">
                 <div className="toolbox-area">{grp.area[locale]}</div>
@@ -215,7 +190,6 @@ export function DossierTableView({
 
         <div>
           <h2 className="sub-ledger-title">{copy.table.contactHeading}</h2>
-
 
           <div className="contact-rows">
             <div className="contact-line">
@@ -239,32 +213,19 @@ export function DossierTableView({
               <div>
                 <div className="contact-k">{copy.contact.githubLabel}</div>
                 <a
-                  className="contact-v"
+                  className="contact-v contact-v-inline"
                   href={copy.contact.githubUrl}
                   target="_blank"
                   rel="noreferrer noopener"
                 >
-                  {copy.contact.githubHandle}
+                  <span>{copy.contact.githubHandle}</span>
+                  <ArrowUpRightIcon size={13} />
                 </a>
               </div>
-
-              <a
-                className="btn btn-compact"
-                href={copy.contact.githubUrl}
-                target="_blank"
-                rel="noreferrer noopener"
-              >
-                <GitHubIcon size={14} />
-                <span>GitHub</span>
-                <ArrowUpRightIcon size={13} />
-              </a>
             </div>
-            <p className="dossier-stage-lead" style={{ marginTop: '0.75rem', marginBottom: '0.75rem' }}>
-              {copy.table.contactLead}
-            </p>
           </div>
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem', marginTop: '1rem' }}>
+          <div className="contact-cv-actions">
             <a
               className="btn btn-primary btn-compact"
               href="./cv/Nikodem_Reszka_CV_EN.pdf"

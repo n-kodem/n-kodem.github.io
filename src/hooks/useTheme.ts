@@ -17,6 +17,10 @@ function applyMetaTheme(theme: ResolvedTheme) {
   if (meta) {
     meta.content = theme;
   }
+  const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (themeColor) {
+    themeColor.content = theme === 'dark' ? '#151c23' : '#faf8f4';
+  }
 }
 
 export function useTheme() {

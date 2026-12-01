@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Locale } from '../data/graphModel';
 import type { ResolvedTheme } from '../hooks/useTheme';
-import { PauseIcon, PlayIcon, ResetIcon, StepIcon } from './Icons';
+import { PauseIcon, PlayIcon } from './Icons';
 
 export type GridTopology = 'square' | 'hex' | 'triangle';
 export type InheritanceMode = 'standard' | 'immigration' | 'quadlife';
@@ -565,12 +565,10 @@ export function MultiTopologyLife({ locale, resolvedTheme }: MultiTopologyLifePr
           </button>
 
           <button type="button" className="btn btn-compact" onClick={advance}>
-            <StepIcon size={14} />
             <span>{locale === 'en' ? 'Step' : 'Krok'}</span>
           </button>
 
           <button type="button" className="btn btn-compact" onClick={() => resetBoard(true)}>
-            <ResetIcon size={14} />
             <span>{locale === 'en' ? 'Random' : 'Losuj'}</span>
           </button>
 
@@ -591,18 +589,15 @@ export function MultiTopologyLife({ locale, resolvedTheme }: MultiTopologyLifePr
             <option value="quadlife">QuadLife (4)</option>
           </select>
 
-          <label
-            className="mono"
-            style={{ fontSize: '0.73rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}
-          >
+          <label className="gol-speed-label mono">
             <input
               type="range"
+              className="gol-speed-slider"
               min={3}
               max={20}
               value={fps}
               onChange={(e) => setFps(Number(e.target.value))}
               aria-label={locale === 'en' ? 'Simulation speed' : 'Prędkość symulacji'}
-              style={{ width: '68px' }}
             />
             <span className="tabular">{fps} Hz</span>
           </label>

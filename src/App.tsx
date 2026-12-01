@@ -103,6 +103,8 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [paletteOpen, selectView]);
 
+  const showFilterRail = activeView === 'graph' || activeView === 'dossier';
+
   return (
     <div className="workbench-shell">
       <a className="skip-link" href="#workspace-stage">
@@ -124,21 +126,23 @@ export function App() {
         copy={copy}
       />
 
-      <main className="workspace-main">
-        <FilterRail
-          locale={locale}
-          copy={copy}
-          category={category}
-          onChangeCategory={setCategory}
-          maxYear={maxYear}
-          onChangeMaxYear={setMaxYear}
-          selectedSkill={selectedSkill}
-          onToggleSkill={toggleSkill}
-          visibleIds={visibleIds}
-          selectedId={selectedId}
-          onSelectEntity={setSelectedId}
-          onResetAll={resetAllFilters}
-        />
+      <main className={showFilterRail ? 'workspace-main' : 'workspace-main workspace-main-wide'}>
+        {showFilterRail && (
+          <FilterRail
+            locale={locale}
+            copy={copy}
+            category={category}
+            onChangeCategory={setCategory}
+            maxYear={maxYear}
+            onChangeMaxYear={setMaxYear}
+            selectedSkill={selectedSkill}
+            onToggleSkill={toggleSkill}
+            visibleIds={visibleIds}
+            selectedId={selectedId}
+            onSelectEntity={setSelectedId}
+            onResetAll={resetAllFilters}
+          />
+        )}
 
         <div
           id="workspace-stage"
@@ -161,7 +165,7 @@ export function App() {
 
           {activeView === 'vat' && (
             <div className="stage-specimen-wrap">
-              <ForceGraphLab locale={locale} resolvedTheme={resolvedTheme} expanded />
+              <ForceGraphLab locale={locale} resolvedTheme={resolvedTheme} />
             </div>
           )}
 
@@ -178,6 +182,7 @@ export function App() {
               visibleIds={visibleIds}
               selectedId={selectedId}
               onSelectEntity={setSelectedId}
+              onResetFilters={resetAllFilters}
             />
           )}
         </div>
@@ -194,11 +199,25 @@ export function App() {
 
       <footer className="workbench-statusbar">
         <div className="status-left mono tabular">
-          <span>
-            {visibleIds.size}/{GRAPH_ENTITIES.length} {copy.statusBar.entitiesUnit}
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>2021–{maxYear}</span>
+          {showFilterRail ? (
+            <>
+              <span>
+                {visibleIds.size}/{GRAPH_ENTITIES.length} {copy.statusBar.entitiesUnit}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>2021–{maxYear}</span>
+            </>
+          ) : (
+            <span>
+              {activeView === 'vat'
+                ? locale === 'en'
+                  ? 'VAT carousel flow simulator'
+                  : 'Symulator przepływów VAT'
+                : locale === 'en'
+                  ? 'Multi-Topology Game of Life'
+                  : 'Wielotopologiczna Gra w Życie'}
+            </span>
+          )}
         </div>
 
         <div className="status-right">

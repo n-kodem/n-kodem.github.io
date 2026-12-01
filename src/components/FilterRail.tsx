@@ -60,7 +60,7 @@ export function FilterRail({
         >
           <SlidersIcon size={14} />
           <span>{copy.rail.toggleLabel}</span>
-          <span className="mono tabular" style={{ fontSize: '0.72rem' }}>
+          <span className="rail-mobile-count mono tabular">
             ({visibleIds.size}/{GRAPH_ENTITIES.length})
           </span>
         </button>
@@ -163,7 +163,6 @@ export function FilterRail({
                     setMobileOpen(false);
                   }}
                 >
-                  <span className="rail-entity-dot" aria-hidden="true" />
                   <span className="rail-entity-code mono">{ent.code[locale]}</span>
                   <span className="rail-entity-name">{ent.shortLabel[locale]}</span>
                 </button>

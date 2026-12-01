@@ -338,19 +338,6 @@ export function CaseGraphCanvas({
     }
     ctx.stroke();
 
-    // Concentric polar layout rings centered on Profile (simW/2, simH/2)
-    const cx = simW * 0.5;
-    const cy = simH * 0.5;
-    const minSide = Math.min(simW, simH);
-    ctx.strokeStyle = cGridMajor;
-    ctx.setLineDash([4, 6]);
-    for (const factor of [0.22, 0.37, 0.52]) {
-      ctx.beginPath();
-      ctx.arc(cx, cy, minSide * factor, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    ctx.setLineDash([]);
-
     const visible = visibleRef.current;
     const selected = selectedRef.current;
     const hovered = hoveredRef.current;
@@ -436,9 +423,9 @@ export function CaseGraphCanvas({
         ctx.fill();
       }
 
-      // Moving data pulse along focused or active primary edges
-      if (!prefersReduced && bothActive && (isFocusedEdge || from.id === 'subject')) {
-        const speed = isFocusedEdge ? 0.5 : 0.25;
+      // Moving data pulse along focused edges only
+      if (!prefersReduced && bothActive && isFocusedEdge) {
+        const speed = 0.5;
         const tp = (pulseRef.current * speed + i * 0.23) % 1;
         const px = x1 + (x2 - x1) * tp;
         const py = y1 + (y2 - y1) * tp;
@@ -808,25 +795,6 @@ export function CaseGraphCanvas({
 
   return (
     <div className="case-stage-wrap">
-      <div className="graph-legend-bar" aria-hidden="true">
-        <span className="legend-chip">
-          <i className="legend-dot dot-subject" />
-          {copy.graphHud.legendSubject}
-        </span>
-        <span className="legend-chip">
-          <i className="legend-dot dot-commercial" />
-          {copy.graphHud.legendCommercial}
-        </span>
-        <span className="legend-chip">
-          <i className="legend-dot dot-project" />
-          {copy.graphHud.legendProject}
-        </span>
-        <span className="legend-chip">
-          <i className="legend-dot dot-education" />
-          {copy.graphHud.legendEducation}
-        </span>
-      </div>
-
       <canvas
         ref={canvasRef}
         className={canvasClass}
@@ -847,18 +815,18 @@ export function CaseGraphCanvas({
       />
 
       <div className="graph-hud-controls">
-        <button type="button" className="btn btn-compact" onClick={scatterNodes}>
+        <button type="button" className="hud-btn" onClick={scatterNodes}>
           <ScatterIcon size={13} />
           <span>{copy.graphHud.scatter}</span>
         </button>
-        <button type="button" className="btn btn-compact" onClick={resetCamera}>
+        <button type="button" className="hud-btn" onClick={resetCamera}>
           <CrosshairIcon size={13} />
           <span>{copy.graphHud.fit}</span>
         </button>
         <div className="hud-zoom-group">
           <button
             type="button"
-            className="btn btn-compact hud-icon-btn"
+            className="hud-btn hud-icon-btn"
             aria-label={copy.graphHud.zoomOutAria}
             onClick={() => adjustZoom(-0.15)}
           >
@@ -867,7 +835,7 @@ export function CaseGraphCanvas({
           <span className="mono tabular hud-zoom-pct">{zoomPct}%</span>
           <button
             type="button"
-            className="btn btn-compact hud-icon-btn"
+            className="hud-btn hud-icon-btn"
             aria-label={copy.graphHud.zoomInAria}
             onClick={() => adjustZoom(0.15)}
           >

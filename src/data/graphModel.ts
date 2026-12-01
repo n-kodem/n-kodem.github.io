@@ -94,7 +94,6 @@ export const GRAPH_ENTITIES: GraphEntity[] = [
     skills: ['React', 'TypeScript', 'Python / FastAPI', 'SQL', 'C# / WPF', 'JavaScript', 'Kotlin', 'Azure DevOps'],
     homeX: 0.5,
     homeY: 0.5,
-    launchView: 'vat',
   },
   {
     id: 'ambii-2024',
@@ -167,7 +166,7 @@ export const GRAPH_ENTITIES: GraphEntity[] = [
     story: {
       en: [
         'After my spring internship, Ambii hired me in July 2023 as a Fullstack Developer.',
-        'In a 3-person team using Azure DevOps, we built software checking entities across KRS, URE, and OSINT sources, plus an app installer, data import/export utilities, and a company landing page.',
+        'In a 3-person team using Azure DevOps, we built background-check software for regulatory and law enforcement agencies using KRS, URE, and OSINT sources, plus an app installer, data import/export utilities, and a company landing page.',
       ],
       pl: [
         'Po wiosennych praktykach wróciłem w lipcu 2023 r. do Ambii sp. z o.o. jako Fullstack Developer.',
@@ -790,7 +789,6 @@ export const TOOLBOX_GROUPS: ToolboxGroup[] = [
 
 export interface WorkbenchCopy {
   bar: {
-    location: string;
     availability: string;
     tabs: Array<{ id: WorkspaceView; label: string; shortcut: string }>;
     tabsAriaLabel: string;
@@ -820,24 +818,17 @@ export interface WorkbenchCopy {
     fit: string;
     zoomInAria: string;
     zoomOutAria: string;
-    legendSubject: string;
-    legendCommercial: string;
-    legendProject: string;
-    legendEducation: string;
   };
   inspector: {
     connectedHeading: string;
     highlightsHeading: string;
     openVatLab: string;
     openLifeLab: string;
-    openDossier: string;
     openRepo: string;
     heroCtaPrimary: string;
     heroCtaSecondary: string;
     heroCopyEmail: string;
     facts: Array<{ label: string; value: string }>;
-    vatModeHint: string;
-    lifeModeHint: string;
     backToSubject: string;
   };
   table: {
@@ -846,13 +837,11 @@ export interface WorkbenchCopy {
     cols: {
       code: string;
       name: string;
-      category: string;
       period: string;
       stack: string;
     };
     toolboxHeading: string;
     contactHeading: string;
-    contactLead: string;
     cvEnLabel: string;
     cvPlLabel: string;
     emptyNotice: string;
@@ -887,7 +876,6 @@ export interface WorkbenchCopy {
 export const WORKBENCH_COPY: Record<Locale, WorkbenchCopy> = {
   en: {
     bar: {
-      location: 'Rumia / Tri-City',
       availability: 'Summer Internship · Junior',
       tabs: [
         { id: 'graph', label: 'About Me', shortcut: '1' },
@@ -927,17 +915,12 @@ export const WORKBENCH_COPY: Record<Locale, WorkbenchCopy> = {
       fit: 'Fit',
       zoomInAria: 'Zoom in',
       zoomOutAria: 'Zoom out',
-      legendSubject: 'Profile',
-      legendCommercial: 'Work',
-      legendProject: 'Projects',
-      legendEducation: 'Studies & Courses',
     },
     inspector: {
       connectedHeading: 'Related',
       highlightsHeading: 'Key points',
       openVatLab: 'Open VAT simulator',
       openLifeLab: 'Open Game of Life',
-      openDossier: 'View CV & projects',
       openRepo: 'GitHub Repo',
       heroCtaPrimary: 'Download CV (EN)',
       heroCtaSecondary: 'CV (PL)',
@@ -946,24 +929,21 @@ export const WORKBENCH_COPY: Record<Locale, WorkbenchCopy> = {
         { label: 'Team experience', value: '1.5+ yrs @ Ambii sp. z o.o.' },
         { label: 'Degrees in progress', value: 'WSB Merito 4th · UG 3rd sem.' },
         { label: 'Vocational exam', value: '98% (INF.03: 99%, INF.04: 96%)' },
+        { label: 'Languages & license', value: 'English C1 · Cat. B' },
       ],
-      vatModeHint: 'Example data illustrating tabular and graph VAT carousel detection.',
-      lifeModeHint: 'Web version of my WPF Game of Life project (Square, Hex, and Triangle grids).',
       backToSubject: 'Back to profile',
     },
     table: {
       caption: 'Experience, projects, education, and courses',
       summaryLead: 'Click a row to see details.',
       cols: {
-        code: 'Category',
+        code: 'Type',
         name: 'Role / Project',
-        category: 'Section',
         period: 'Period',
         stack: 'Technologies',
       },
       toolboxHeading: 'Technical stack',
       contactHeading: 'Contact & CV',
-      contactLead: 'My CV (English and Polish).',
       cvEnLabel: 'CV (English PDF)',
       cvPlLabel: 'CV (Polish PDF)',
       emptyNotice: 'No items match these filters.',
@@ -996,7 +976,6 @@ export const WORKBENCH_COPY: Record<Locale, WorkbenchCopy> = {
   },
   pl: {
     bar: {
-      location: 'Rumia / Trójmiasto',
       availability: 'Staż wakacyjny · Junior',
       tabs: [
         { id: 'graph', label: 'O mnie', shortcut: '1' },
@@ -1036,17 +1015,12 @@ export const WORKBENCH_COPY: Record<Locale, WorkbenchCopy> = {
       fit: 'Dopasuj',
       zoomInAria: 'Przybliż',
       zoomOutAria: 'Oddal',
-      legendSubject: 'Profil',
-      legendCommercial: 'Praca',
-      legendProject: 'Projekty',
-      legendEducation: 'Studia i kursy',
     },
     inspector: {
       connectedHeading: 'Powiązane',
       highlightsHeading: 'W skrócie',
       openVatLab: 'Otwórz symulator VAT',
       openLifeLab: 'Uruchom Grę w Życie',
-      openDossier: 'Zobacz CV i projekty',
       openRepo: 'Repo GitHub',
       heroCtaPrimary: 'Pobierz CV (PL)',
       heroCtaSecondary: 'CV (EN)',
@@ -1055,24 +1029,21 @@ export const WORKBENCH_COPY: Record<Locale, WorkbenchCopy> = {
         { label: 'Praca w zespole', value: '1,5+ roku w Ambii sp. z o.o.' },
         { label: 'Studia w toku', value: 'WSB Merito 4. sem. · UG 3. sem.' },
         { label: 'Dyplom zawodowy', value: '98% (INF.03: 99%, INF.04: 96%)' },
+        { label: 'Języki i uprawnienia', value: 'Angielski C1 · Kat. B' },
       ],
-      vatModeHint: 'Przykładowe dane pokazujące wykrywanie pętli VAT w tabeli i na grafie.',
-      lifeModeHint: 'Webowa wersja mojego projektu z WPF (siatki kwadratowa, hex i trójkątna).',
       backToSubject: 'Wróć do profilu',
     },
     table: {
       caption: 'Doświadczenie, projekty, edukacja i szkolenia',
       summaryLead: 'Kliknij wiersz, aby zobaczyć szczegóły.',
       cols: {
-        code: 'Kategoria',
+        code: 'Typ',
         name: 'Pozycja',
-        category: 'Sekcja',
         period: 'Okres',
         stack: 'Technologie',
       },
       toolboxHeading: 'Technologie',
       contactHeading: 'Kontakt i CV',
-      contactLead: 'Moje CV (PL i EN).',
       cvEnLabel: 'CV po angielsku (PDF)',
       cvPlLabel: 'CV po polsku (PDF)',
       emptyNotice: 'Brak wyników dla wybranych filtrów.',

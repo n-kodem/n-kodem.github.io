@@ -37,6 +37,12 @@
     animation: none !important;
   }
 
+  .btn:active,
+  .segmented button:active,
+  .copy-btn:active {
+    transform: none;
+  }
+
   dialog.command-dialog {
     transition: opacity 140ms ease;
   }

@@ -1,16 +1,7 @@
-import type { KeyboardEvent } from 'react';
+import { useRef, type KeyboardEvent } from 'react';
 import type { Locale, WorkbenchCopy, WorkspaceView } from '../data/graphModel';
 import type { ResolvedTheme } from '../hooks/useTheme';
-import {
-  DownloadIcon,
-  GraphIcon,
-  GridIcon,
-  MoonIcon,
-  ScatterIcon,
-  SearchIcon,
-  SunIcon,
-  TableIcon,
-} from './Icons';
+import { DownloadIcon, MoonIcon, SearchIcon, SunIcon } from './Icons';
 
 interface WorkspaceBarProps {
   locale: Locale;
@@ -22,19 +13,6 @@ interface WorkspaceBarProps {
   onSelectSubject: () => void;
   onOpenPalette: () => void;
   copy: WorkbenchCopy;
-}
-
-function viewIcon(id: WorkspaceView) {
-  switch (id) {
-    case 'graph':
-      return <GraphIcon size={14} />;
-    case 'vat':
-      return <ScatterIcon size={14} />;
-    case 'life':
-      return <GridIcon size={14} />;
-    case 'dossier':
-      return <TableIcon size={14} />;
-  }
 }
 
 export function WorkspaceBar({
@@ -50,22 +28,28 @@ export function WorkspaceBar({
 }: WorkspaceBarProps) {
   const themeLabel =
     resolvedTheme === 'dark' ? copy.bar.themeToLight : copy.bar.themeToDark;
+  const tabRefs = useRef<Partial<Record<WorkspaceView, HTMLButtonElement | null>>>({});
+
+  const selectTabAndFocus = (nextView: WorkspaceView) => {
+    onSelectView(nextView);
+    tabRefs.current[nextView]?.focus();
+  };
 
   const handleTabKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const order: WorkspaceView[] = ['graph', 'vat', 'life', 'dossier'];
     const idx = order.indexOf(activeView);
     if (e.key === 'ArrowRight') {
       e.preventDefault();
-      onSelectView(order[(idx + 1) % order.length]);
+      selectTabAndFocus(order[(idx + 1) % order.length]);
     } else if (e.key === 'ArrowLeft') {
       e.preventDefault();
-      onSelectView(order[(idx - 1 + order.length) % order.length]);
+      selectTabAndFocus(order[(idx - 1 + order.length) % order.length]);
     } else if (e.key === 'Home') {
       e.preventDefault();
-      onSelectView(order[0]);
+      selectTabAndFocus(order[0]);
     } else if (e.key === 'End') {
       e.preventDefault();
-      onSelectView(order[order.length - 1]);
+      selectTabAndFocus(order[order.length - 1]);
     }
   };
 
@@ -78,14 +62,9 @@ export function WorkspaceBar({
           onClick={onSelectSubject}
           title={copy.inspector.backToSubject}
         >
-          <span className="status-dot" aria-hidden="true" />
           <span className="bar-brand-name">Nikodem Reszka</span>
+          <span className="bar-brand-role mono">{copy.bar.availability}</span>
         </button>
-        <span className="bar-meta-sep" aria-hidden="true">
-          /
-        </span>
-        <span className="bar-meta-text">{copy.bar.location}</span>
-        <span className="bar-avail-pill">{copy.bar.availability}</span>
       </div>
 
       <div
@@ -99,18 +78,22 @@ export function WorkspaceBar({
           return (
             <button
               key={tab.id}
+              id={`workspace-tab-${tab.id}`}
+              ref={(el) => {
+                tabRefs.current[tab.id] = el;
+              }}
               type="button"
               role="tab"
               aria-selected={selected}
+              aria-controls="workspace-stage"
               tabIndex={selected ? 0 : -1}
               className="bar-tab"
               onClick={() => onSelectView(tab.id)}
             >
-              {viewIcon(tab.id)}
-              <span>{tab.label}</span>
-              <kbd className="bar-kbd" aria-hidden="true">
-                {tab.shortcut}
-              </kbd>
+              <span className="bar-tab-index mono" aria-hidden="true">
+                {tab.shortcut.padStart(2, '0')}
+              </span>
+              <span className="bar-tab-label">{tab.label}</span>
             </button>
           );
         })}
@@ -119,18 +102,16 @@ export function WorkspaceBar({
       <div className="bar-actions">
         <button
           type="button"
-          className="btn btn-compact palette-trigger"
+          className="bar-util-btn bar-util-icon palette-trigger"
           onClick={onOpenPalette}
           aria-label={copy.palette.title}
+          title={`${copy.bar.paletteBtn} (Ctrl+K)`}
         >
-          <SearchIcon size={14} />
+          <SearchIcon size={15} />
           <span className="palette-label">{copy.bar.paletteBtn}</span>
-          <kbd className="bar-kbd" aria-hidden="true">
-            Ctrl+K
-          </kbd>
         </button>
 
-        <div className="segmented" role="group" aria-label={copy.bar.langLabel}>
+        <div className="bar-lang segmented" role="group" aria-label={copy.bar.langLabel}>
           <button
             type="button"
             aria-pressed={locale === 'en'}
@@ -138,6 +119,9 @@ export function WorkspaceBar({
           >
             EN
           </button>
+          <span className="bar-lang-sep" aria-hidden="true">
+            |
+          </span>
           <button
             type="button"
             aria-pressed={locale === 'pl'}
@@ -149,23 +133,21 @@ export function WorkspaceBar({
 
         <button
           type="button"
-          className="btn btn-compact theme-toggle"
+          className="bar-util-btn bar-util-icon theme-toggle"
           aria-label={themeLabel}
           title={themeLabel}
           onClick={onToggleTheme}
         >
           <span className="theme-icon-light" aria-hidden="true">
             <MoonIcon size={15} />
-            <span className="sr-only">{copy.bar.themeToDark}</span>
           </span>
           <span className="theme-icon-dark" aria-hidden="true">
             <SunIcon size={15} />
-            <span className="sr-only">{copy.bar.themeToLight}</span>
           </span>
         </button>
 
         <a
-          className="btn btn-primary btn-compact bar-cv-link"
+          className="bar-util-btn bar-cv-link"
           href={copy.bar.cvHref}
           download={copy.bar.cvFilename}
         >

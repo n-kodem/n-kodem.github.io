@@ -140,7 +140,14 @@ export function App() {
           onResetAll={resetAllFilters}
         />
 
-        <div id="workspace-stage" ref={stageRef} className="workspace-stage" tabIndex={-1}>
+        <div
+          id="workspace-stage"
+          ref={stageRef}
+          className="workspace-stage"
+          role="tabpanel"
+          aria-labelledby={`workspace-tab-${activeView}`}
+          tabIndex={-1}
+        >
           {activeView === 'graph' && (
             <CaseGraphCanvas
               locale={locale}

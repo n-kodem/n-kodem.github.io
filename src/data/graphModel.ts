@@ -888,7 +888,7 @@ export const WORKBENCH_COPY: Record<Locale, WorkbenchCopy> = {
   en: {
     bar: {
       location: 'Rumia / Tri-City',
-      availability: 'Summer Internship / Junior Fullstack',
+      availability: 'Summer Internship · Junior',
       tabs: [
         { id: 'graph', label: 'About Me', shortcut: '1' },
         { id: 'vat', label: 'VAT Sim', shortcut: '2' },
@@ -997,7 +997,7 @@ export const WORKBENCH_COPY: Record<Locale, WorkbenchCopy> = {
   pl: {
     bar: {
       location: 'Rumia / Trójmiasto',
-      availability: 'Staż wakacyjny / Junior Fullstack',
+      availability: 'Staż wakacyjny · Junior',
       tabs: [
         { id: 'graph', label: 'O mnie', shortcut: '1' },
         { id: 'vat', label: 'Symulator VAT', shortcut: '2' },

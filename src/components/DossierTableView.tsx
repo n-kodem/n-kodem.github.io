@@ -39,6 +39,8 @@ export function DossierTableView({
   onSelectView,
 }: DossierTableViewProps) {
   const captionId = useId();
+  const tableRegionRef = useRef<HTMLDivElement | null>(null);
+  const [canScrollX, setCanScrollX] = useState(false);
   const [sortKey, setSortKey] = useState<SortKey>('period');
   const [sortDir, setSortDir] = useState<SortDir>('descending');
   const [sortAnnouncement, setSortAnnouncement] = useState('');
@@ -103,6 +105,18 @@ export function DossierTableView({
     );
   };
 
+  useEffect(() => {
+    const el = tableRegionRef.current;
+    if (!el) return;
+    const syncScrollable = () => {
+      setCanScrollX(el.scrollWidth > el.clientWidth + 1);
+    };
+    syncScrollable();
+    const ro = new ResizeObserver(syncScrollable);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [rows, locale]);
+
   return (
     <div className="dossier-table-stage">
       <div className="dossier-stage-header">
@@ -113,10 +127,11 @@ export function DossierTableView({
       </div>
 
       <div
+        ref={tableRegionRef}
         className="table-scroll-region"
         role="region"
         aria-labelledby={captionId}
-        tabIndex={0}
+        tabIndex={canScrollX ? 0 : undefined}
       >
         <table className="analytical-table">
           <caption id={captionId} className="sr-only">

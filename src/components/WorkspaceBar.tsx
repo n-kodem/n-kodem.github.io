@@ -1,7 +1,7 @@
 import { useRef, type KeyboardEvent } from 'react';
 import type { Locale, WorkbenchCopy, WorkspaceView } from '../data/graphModel';
 import type { ResolvedTheme } from '../hooks/useTheme';
-import { DownloadIcon, MoonIcon, SearchIcon, SunIcon } from './Icons';
+import { MoonIcon, SearchIcon, SunIcon } from './Icons';
 
 interface WorkspaceBarProps {
   locale: Locale;
@@ -145,15 +145,6 @@ export function WorkspaceBar({
             <SunIcon size={15} />
           </span>
         </button>
-
-        <a
-          className="bar-util-btn bar-cv-link"
-          href={copy.bar.cvHref}
-          download={copy.bar.cvFilename}
-        >
-          <DownloadIcon size={14} />
-          <span>{copy.bar.cvShort}</span>
-        </a>
       </div>
     </header>
   );

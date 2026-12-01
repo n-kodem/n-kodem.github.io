@@ -796,7 +796,6 @@ export interface WorkbenchCopy {
     themeToDark: string;
     themeToLight: string;
     langLabel: string;
-    cvShort: string;
     cvHref: string;
     cvFilename: string;
     altCvHref: string;
@@ -888,7 +887,6 @@ export const WORKBENCH_COPY: Record<Locale, WorkbenchCopy> = {
       themeToDark: 'Switch to dark theme',
       themeToLight: 'Switch to light theme',
       langLabel: 'Switch language',
-      cvShort: 'CV (EN)',
       cvHref: './cv/Nikodem_Reszka_CV_EN.pdf',
       cvFilename: 'Nikodem_Reszka_CV_EN.pdf',
       altCvHref: './cv/Nikodem_Reszka_CV_PL.pdf',
@@ -988,7 +986,6 @@ export const WORKBENCH_COPY: Record<Locale, WorkbenchCopy> = {
       themeToDark: 'Włącz ciemny motyw',
       themeToLight: 'Włącz jasny motyw',
       langLabel: 'Zmień język',
-      cvShort: 'CV (PL)',
       cvHref: './cv/Nikodem_Reszka_CV_PL.pdf',
       cvFilename: 'Nikodem_Reszka_CV_PL.pdf',
       altCvHref: './cv/Nikodem_Reszka_CV_EN.pdf',

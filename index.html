@@ -3,39 +3,49 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
-  <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#faf8f4">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#090d12">
   <script>
     try {
-      if (localStorage.getItem('nr-theme') === 'dark') {
-        document.querySelector('meta[name="color-scheme"]').content = 'dark';
-        document.querySelector('meta[name="theme-color"]').content = '#151c23';
+      if (localStorage.getItem('nr-theme') === 'light') {
+        document.querySelector('meta[name="color-scheme"]').content = 'light';
+        document.querySelector('meta[name="theme-color"]').content = '#f1f4f8';
       }
     } catch {}
   </script>
   <title>Nikodem Reszka | Fullstack Developer</title>
   <meta
     name="description"
-    content="Fullstack developer. Interactive experience map, VAT carousel flow simulator, and projects built with React, TypeScript, and Python (FastAPI)."
+    content="Fullstack engineer building financial graph systems, FastAPI backends, and real-time cellular simulations."
   >
 
   <!-- Open Graph / Facebook / Messenger / Discord / LinkedIn -->
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://n-kodem.github.io/" />
   <meta property="og:title" content="Nikodem Reszka | Fullstack Developer" />
-  <meta property="og:description" content="Fullstack developer. Interactive experience map, VAT carousel flow simulator, and projects built with React, TypeScript, and Python (FastAPI)." />
+  <meta property="og:description" content="Fullstack engineer building financial graph systems, FastAPI backends, and real-time cellular simulations." />
   <meta property="og:image" content="https://n-kodem.github.io/og-image.png" />
+  <meta property="og:image:type" content="image/png" />
   <meta property="og:image:width" content="1200" />
-  <meta property="og:image:height" content="675" />
+  <meta property="og:image:height" content="630" />
+  <meta
+    property="og:image:alt"
+    content="Nikodem Reszka — Fullstack Developer: financial graph systems, FastAPI backends &amp; spatial simulations on a living hexagonal topology."
+  />
 
   <!-- Twitter / X -->
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:url" content="https://n-kodem.github.io/" />
   <meta name="twitter:title" content="Nikodem Reszka | Fullstack Developer" />
-  <meta name="twitter:description" content="Fullstack developer. Interactive experience map, VAT carousel flow simulator, and projects built with React, TypeScript, and Python (FastAPI)." />
+  <meta name="twitter:description" content="Fullstack engineer building financial graph systems, FastAPI backends, and real-time cellular simulations." />
   <meta name="twitter:image" content="https://n-kodem.github.io/og-image.png" />
+  <meta
+    name="twitter:image:alt"
+    content="Nikodem Reszka — Fullstack Developer: financial graph systems, FastAPI backends &amp; spatial simulations on a living hexagonal topology."
+  />
 
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
   <link rel="stylesheet" href="./fonts/fonts.css">
 </head>
 <body>

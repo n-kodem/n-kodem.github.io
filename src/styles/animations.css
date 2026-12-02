@@ -1,4 +1,4 @@
-/* Motion layer: View Transitions for analytical views & command palette @starting-style */
+/* Motion layer: View Transitions, drawer/sheet entry, and command palette @starting-style */
 
 @media (prefers-reduced-motion: no-preference) {
   ::view-transition-old(workspace-stage),
@@ -7,6 +7,20 @@
   ::view-transition-new(vat-stage) {
     animation-duration: 210ms;
     animation-timing-function: var(--ease-out);
+  }
+
+  .inspector-backdrop {
+    animation: backdrop-fade-in 180ms var(--ease-out);
+  }
+
+  .dossier-drawer {
+    animation: drawer-slide-in 220ms var(--ease-out);
+  }
+
+  @media (max-width: 900px) {
+    .dossier-drawer {
+      animation: sheet-rise-in 240ms var(--ease-out);
+    }
   }
 
   dialog.command-dialog {
@@ -30,6 +44,37 @@
   }
 }
 
+@keyframes backdrop-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes drawer-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes sheet-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),
   ::view-transition-old(*),
@@ -39,7 +84,8 @@
 
   .btn:active,
   .segmented button:active,
-  .copy-btn:active {
+  .copy-btn:active,
+  .lens-pill:active {
     transform: none;
   }
 

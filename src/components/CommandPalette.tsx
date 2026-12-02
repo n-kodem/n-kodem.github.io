@@ -21,7 +21,7 @@ interface CommandPaletteProps {
   onClose: () => void;
   locale: Locale;
   copy: WorkbenchCopy;
-  onSelectEntity: (id: string) => void;
+  onJumpToEntity: (id: string) => void;
   onSelectView: (view: WorkspaceView) => void;
   onToggleTheme: () => void;
   onToggleLocale: () => void;
@@ -33,7 +33,7 @@ export function CommandPalette({
   onClose,
   locale,
   copy,
-  onSelectEntity,
+  onJumpToEntity,
   onSelectView,
   onToggleTheme,
   onToggleLocale,
@@ -113,7 +113,7 @@ export function CommandPalette({
       id: `view-${tab.id}`,
       group: 'view',
       label: tab.label,
-      meta: `[${tab.shortcut}]`,
+      meta: tab.shortcut,
       searchBlob: `${tab.label} ${tab.id} view tab widok`,
       run: () => onSelectView(tab.id),
     }));
@@ -164,8 +164,8 @@ export function CommandPalette({
       {
         id: 'act-reset',
         group: 'action',
-        label: copy.rail.resetLabel,
-        meta: copy.rail.heading,
+        label: copy.lenses.resetLabel,
+        meta: copy.lenses.categories.all,
         searchBlob: 'reset clear filters wyczyść filtry',
         run: () => onResetFilters(),
       },
@@ -177,14 +177,11 @@ export function CommandPalette({
       label: ent.title[locale],
       meta: `${ent.code[locale]} · ${ent.period[locale]}`,
       searchBlob: `${ent.code[locale]} ${ent.title[locale]} ${ent.subtitle[locale]} ${ent.summary[locale]} ${ent.stack.join(' ')}`,
-      run: () => {
-        onSelectEntity(ent.id);
-        onSelectView('graph');
-      },
+      run: () => onJumpToEntity(ent.id),
     }));
 
     return [...viewItems, ...actionItems, ...entityItems];
-  }, [copy, locale, onResetFilters, onSelectEntity, onSelectView, onToggleLocale, onToggleTheme]);
+  }, [copy, locale, onJumpToEntity, onResetFilters, onSelectView, onToggleLocale, onToggleTheme]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -276,7 +273,7 @@ export function CommandPalette({
       </div>
 
       <div id={listboxId} className="palette-results" role="listbox" aria-label={copy.palette.title}>
-        {filtered.length === 0 ? (
+        {!open ? null : filtered.length === 0 ? (
           <div className="palette-empty">{copy.palette.empty}</div>
         ) : (
           filtered.map((item, idx) => {

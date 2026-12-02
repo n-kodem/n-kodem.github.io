@@ -1,52 +1,48 @@
 :root {
-  color-scheme: light;
-
-  &:has(> head > meta[name="color-scheme"][content="dark"]) {
-    color-scheme: dark;
-  }
+  color-scheme: dark;
 
   &:has(> head > meta[name="color-scheme"][content="light"]) {
     color-scheme: light;
   }
 
-  /* Gdynia Analytical Drafting Palette: limestone plaster & Baltic basalt */
-  --bg-canvas: light-dark(#f2efe8, #0f1419);
-  --bg-plate: light-dark(#faf8f4, #151c23);
-  --bg-band: light-dark(#e8e3d8, #1b242d);
-  --bg-subtle: light-dark(#ece7dc, #18212a);
-  --bg-dock: light-dark(rgba(250, 248, 244, 0.94), rgba(21, 28, 35, 0.94));
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
 
-  --ink: light-dark(#10151a, #ece8df);
-  --ink-secondary: light-dark(#2b343d, #cbd2d9);
-  --ink-muted: light-dark(#495460, #98a4b0);
+  /* Living Topology Palette: Cool Architectural Mineral (Light) & Deep Obsidian Slate (Dark) */
+  --bg-canvas: light-dark(#f1f4f8, #090d12);
+  --bg-plate: light-dark(#ffffff, #10161f);
+  --bg-band: light-dark(#e7ecf2, #161f2b);
+  --bg-subtle: light-dark(#eef2f6, #131b25);
+  --bg-glass: light-dark(rgba(248, 250, 252, 0.88), rgba(12, 18, 26, 0.86));
+  --bg-scrim: light-dark(rgba(13, 21, 32, 0.34), rgba(4, 7, 11, 0.62));
 
-  --rule-strong: light-dark(#10151a, #d8d3c8);
-  --rule-soft: light-dark(#c6bfb0, #2b3744);
-  --node-muted-border: light-dark(#8b949e, #556270);
+  --ink: light-dark(#0d1520, #f0f4f8);
+  --ink-secondary: light-dark(#314052, #bcc7d4);
+  --ink-muted: light-dark(#4b5b6e, #919fb2);
 
-  /* Category semantic inks & accents (WCAG AA compliant in both schemes) */
-  --accent-verdigris: light-dark(#0f6b5c, #34c6ad);
-  --accent-verdigris-ink: light-dark(#0b5347, #5eead4);
-  --accent-verdigris-soft: light-dark(rgba(15, 107, 92, 0.1), rgba(52, 198, 173, 0.14));
+  --rule-strong: light-dark(rgba(13, 21, 32, 0.24), rgba(226, 232, 240, 0.24));
+  --rule-soft: light-dark(rgba(13, 21, 32, 0.12), rgba(203, 213, 225, 0.13));
 
-  --signal-red: light-dark(#c83e26, #ff694d);
-  --signal-red-ink: light-dark(#9f2612, #ff8e78);
-  --signal-red-soft: light-dark(rgba(200, 62, 38, 0.1), rgba(255, 105, 77, 0.14));
+  /* Single Primary Signal Accent: Verdigris */
+  --accent: light-dark(#0d7466, #2dd4bf);
+  --accent-ink: light-dark(#08574c, #5eead4);
+  --accent-soft: light-dark(rgba(13, 116, 102, 0.11), rgba(45, 212, 191, 0.14));
+  --accent-contrast: light-dark(#ffffff, #061514);
 
-  --cat-cobalt: light-dark(#234f8c, #7fa6e8);
-  --cat-cobalt-ink: light-dark(#1c4073, #a3c2f5);
-  --cat-cobalt-soft: light-dark(rgba(35, 79, 140, 0.1), rgba(127, 166, 232, 0.14));
+  /* Semantic Anomaly Accent (VAT Carousel Loop & Synthetic Demo Warning only) */
+  --signal-red: light-dark(#c23b22, #f97056);
+  --signal-red-ink: light-dark(#992612, #ff9580);
+  --signal-red-soft: light-dark(rgba(194, 59, 34, 0.11), rgba(249, 112, 86, 0.16));
+  --signal-red-contrast: light-dark(#ffffff, #0b0f14);
 
-  --cat-ochre: light-dark(#9a6500, #e5b84b);
-  --cat-ochre-ink: light-dark(#754c00, #f0cc6e);
-  --cat-ochre-soft: light-dark(rgba(154, 101, 0, 0.1), rgba(229, 184, 75, 0.14));
+  --btn-primary-bg: light-dark(#0d1520, #2dd4bf);
+  --btn-primary-fg: light-dark(#f8fafc, #061514);
+  --btn-primary-hover: light-dark(#0d7466, #5eead4);
+  --btn-primary-hover-fg: light-dark(#ffffff, #061514);
 
-  --btn-primary-bg: light-dark(#10151a, #ece8df);
-  --btn-primary-fg: light-dark(#f2efe8, #0f1419);
-  --btn-primary-hover: light-dark(#0f6b5c, #34c6ad);
-  --btn-primary-hover-fg: light-dark(#faf8f4, #0f1419);
-
-  --shadow-elevated: 0 14px 34px light-dark(rgba(16, 21, 26, 0.14), rgba(0, 0, 0, 0.56));
+  --shadow-elevated: 0 20px 50px light-dark(rgba(13, 21, 32, 0.14), rgba(0, 0, 0, 0.6));
+  --shadow-dock: 0 8px 24px light-dark(rgba(13, 21, 32, 0.08), rgba(0, 0, 0, 0.42));
 
   /* Typography */
   --font-display: "Bricolage Grotesque", "Golos Text", system-ui, sans-serif;
@@ -54,17 +50,15 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
   /* Geometry */
-  --radius-control: 4px;
-  --radius-plate: 6px;
+  --radius-control: 8px;
+  --radius-plate: 14px;
   --radius-pill: 999px;
 
   /* Easing */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
 
-  /* Analytical Workbench Shell */
+  /* Spatial Shell Dimensions */
   --bar-h: 54px;
-  --rail-w: 248px;
-  --inspector-w: 390px;
-  --status-h: 34px;
+  --drawer-w: 420px;
 }

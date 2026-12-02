@@ -1,7 +1,10 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   GRAPH_ENTITIES,
+  SKILL_FILTERS,
   TOOLBOX_GROUPS,
+  countCategoryRecords,
+  type CategoryLens,
   type Locale,
   type WorkbenchCopy,
   type WorkspaceView,
@@ -22,6 +25,10 @@ type SortDir = 'ascending' | 'descending';
 interface DossierTableViewProps {
   locale: Locale;
   copy: WorkbenchCopy;
+  category: CategoryLens;
+  onChangeCategory: (cat: CategoryLens) => void;
+  selectedSkill: string | null;
+  onToggleSkill: (skill: string) => void;
   visibleIds: Set<string>;
   selectedId: string;
   onSelectEntity: (id: string) => void;
@@ -32,6 +39,10 @@ interface DossierTableViewProps {
 export function DossierTableView({
   locale,
   copy,
+  category,
+  onChangeCategory,
+  selectedSkill,
+  onToggleSkill,
   visibleIds,
   selectedId,
   onSelectEntity,
@@ -55,12 +66,6 @@ export function DossierTableView({
       return;
     }
     setExpandedId(selectedId);
-    requestAnimationFrame(() => {
-      document.getElementById(`dossier-row-${selectedId}`)?.scrollIntoView({
-        behavior: 'smooth',
-        block: 'nearest',
-      });
-    });
   }, [selectedId]);
 
   const handleRowClick = (id: string) => {
@@ -82,7 +87,7 @@ export function DossierTableView({
 
     return [...filtered].sort((a, b) => {
       if (sortKey === 'period') {
-        const diff = (a.yearStart - b.yearStart) || (a.yearEnd - b.yearEnd);
+        const diff = a.yearStart - b.yearStart || a.yearEnd - b.yearEnd;
         if (diff !== 0) return factor * diff;
         return collator.compare(a.code[locale], b.code[locale]);
       }
@@ -117,14 +122,61 @@ export function DossierTableView({
     return () => ro.disconnect();
   }, [rows, locale]);
 
+  const lensOrder: CategoryLens[] = ['all', 'commercial', 'project', 'education'];
+  const isFiltered = category !== 'all' || selectedSkill !== null;
+
   return (
     <div className="dossier-table-stage">
-      <div className="dossier-stage-header">
-        <p className="dossier-stage-lead">{copy.table.summaryLead}</p>
-        <div className="sr-only" role="status" aria-live="polite">
-          {sortAnnouncement}
+      <header className="dossier-editorial-head">
+        <div className="dossier-editorial-title-row">
+          <h1 className="dossier-editorial-h1">{copy.table.title}</h1>
+          {isFiltered && (
+            <button type="button" className="dossier-clear-btn" onClick={onResetFilters}>
+              {copy.lenses.resetLabel}
+            </button>
+          )}
         </div>
-      </div>
+        <p className="dossier-stage-lead">{copy.table.summaryLead}</p>
+
+        <div className="dossier-inline-filters">
+          <div className="lens-pills" role="group" aria-label={copy.lenses.ariaLabel}>
+            {lensOrder.map((lensKey) => {
+              const active = category === lensKey;
+              return (
+                <button
+                  key={lensKey}
+                  type="button"
+                  className="lens-pill"
+                  aria-pressed={active}
+                  onClick={() => onChangeCategory(lensKey)}
+                >
+                  <span className={`lens-shape lens-shape-${lensKey}`} aria-hidden="true" />
+                  <span>{copy.lenses.categories[lensKey]}</span>
+                  <span className="lens-count mono tabular">{countCategoryRecords(lensKey)}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="dossier-skill-row" role="group" aria-label={copy.table.skillsLabel}>
+            {SKILL_FILTERS.map((skill) => (
+              <button
+                key={skill}
+                type="button"
+                className="skill-filter-chip"
+                aria-pressed={selectedSkill === skill}
+                onClick={() => onToggleSkill(skill)}
+              >
+                {skill}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="sr-only" role="status" aria-live="polite">
+          {sortAnnouncement || `${copy.lenses.announcedPrefix} ${rows.length}`}
+        </div>
+      </header>
 
       <div
         ref={tableRegionRef}
@@ -183,14 +235,13 @@ export function DossierTableView({
                       className="btn btn-compact table-empty-reset"
                       onClick={onResetFilters}
                     >
-                      {copy.rail.resetLabel}
+                      {copy.lenses.resetLabel}
                     </button>
                   </div>
                 </td>
               </tr>
             ) : (
               rows.map((ent) => {
-                const isSelected = selectedId === ent.id;
                 const isExpanded = expandedId === ent.id;
                 const hasRowActions = Boolean(
                   ent.launchView === 'vat' ||
@@ -198,17 +249,13 @@ export function DossierTableView({
                     ent.repoUrl ||
                     (ent.externalUrl && ent.externalLabel)
                 );
-                const rowClass = [
-                  isSelected ? 'is-selected' : '',
-                  isExpanded ? 'is-expanded' : '',
-                ]
-                  .filter(Boolean)
-                  .join(' ');
+                const rowClass = isExpanded ? 'is-expanded is-selected' : undefined;
+
                 return (
                   <Fragment key={ent.id}>
                     <tr
                       id={`dossier-row-${ent.id}`}
-                      className={rowClass || undefined}
+                      className={rowClass}
                       onClick={() => handleRowClick(ent.id)}
                     >
                       <th scope="row" className="mono tabular">
@@ -218,7 +265,6 @@ export function DossierTableView({
                         <button
                           type="button"
                           className="table-entity-trigger"
-                          aria-pressed={isSelected}
                           aria-expanded={isExpanded}
                           aria-controls={isExpanded ? `table-detail-${ent.id}` : undefined}
                           onClick={(e) => {
@@ -236,7 +282,11 @@ export function DossierTableView({
                         </button>
                         <div className="table-entity-sub">{ent.subtitle[locale]}</div>
                       </td>
-                      <td data-label={copy.table.cols.period} className="mono tabular col-nowrap" data-value={ent.yearStart}>
+                      <td
+                        data-label={copy.table.cols.period}
+                        className="mono tabular col-nowrap"
+                        data-value={ent.yearStart}
+                      >
                         {ent.period[locale]}
                       </td>
                       <td data-label={copy.table.cols.stack} className="table-stack-cell mono">
@@ -254,7 +304,9 @@ export function DossierTableView({
                               ))}
                             </div>
                             <div className="table-detail-highlights">
-                              <h3 className="dossier-section-title">{copy.inspector.highlightsHeading}</h3>
+                              <h2 className="dossier-section-title">
+                                {copy.inspector.highlightsHeading}
+                              </h2>
                               <ul className="dossier-bullets">
                                 {ent.highlights[locale].map((point) => (
                                   <li key={point}>{point}</li>
@@ -391,6 +443,10 @@ export function DossierTableView({
           </div>
         </div>
       </div>
+
+      <footer className="dossier-editorial-footer mono">
+        <span>{copy.table.footerSignature}</span>
+      </footer>
     </div>
   );
 }

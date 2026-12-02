@@ -1,432 +1,230 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Locale } from '../data/graphModel';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import type { Locale, WorkbenchCopy } from '../data/graphModel';
+import {
+  buildTopologySpec,
+  hitTestTopologyCell,
+  seedGrid,
+  seedLocalCluster,
+  stepTopology,
+  type GridTopology,
+  type InheritanceMode,
+  type TopologySpec,
+} from '../engine/lifeTopology';
 import type { ResolvedTheme } from '../hooks/useTheme';
-import { PauseIcon, PlayIcon } from './Icons';
-
-export type GridTopology = 'square' | 'hex' | 'triangle';
-export type InheritanceMode = 'standard' | 'immigration' | 'quadlife';
+import { PauseIcon, PlayIcon, ResetIcon } from './Icons';
 
 interface MultiTopologyLifeProps {
   locale: Locale;
   resolvedTheme: ResolvedTheme;
+  copy: WorkbenchCopy;
+  onOpenContext?: () => void;
 }
 
-interface TopologySpec {
-  cols: number;
-  rows: number;
-  neighbors: number[][];
-  polygons: Array<Array<[number, number]>>;
-  centers: Array<[number, number]>;
-  ruleLabel: string;
-}
-
-const CANVAS_W = 672;
-const CANVAS_H = 390;
-
-function pointInTri(
-  px: number,
-  py: number,
-  [x1, y1]: [number, number],
-  [x2, y2]: [number, number],
-  [x3, y3]: [number, number]
-): boolean {
-  const s1 = (px - x2) * (y1 - y2) - (x1 - x2) * (py - y2);
-  const s2 = (px - x3) * (y2 - y3) - (x2 - x3) * (py - y3);
-  const s3 = (px - x1) * (y3 - y1) - (x3 - x1) * (py - y1);
-  const hasNeg = s1 < 0 || s2 < 0 || s3 < 0;
-  const hasPos = s1 > 0 || s2 > 0 || s3 > 0;
-  return !(hasNeg && hasPos);
-}
-
-function buildTopologySpec(topology: GridTopology): TopologySpec {
-  if (topology === 'square') {
-    const cols = 48;
-    const rows = 27;
-    const cell = 14;
-    const padX = (CANVAS_W - cols * cell) / 2;
-    const padY = (CANVAS_H - rows * cell) / 2;
-    const n = cols * rows;
-    const neighbors: number[][] = Array.from({ length: n }, () => []);
-    const polygons: Array<Array<[number, number]>> = [];
-    const centers: Array<[number, number]> = [];
-
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const idx = r * cols + c;
-        const x = padX + c * cell;
-        const y = padY + r * cell;
-        polygons.push([
-          [x, y],
-          [x + cell, y],
-          [x + cell, y + cell],
-          [x, y + cell],
-        ]);
-        centers.push([x + cell / 2, y + cell / 2]);
-        for (let dr = -1; dr <= 1; dr++) {
-          for (let dc = -1; dc <= 1; dc++) {
-            if (dr === 0 && dc === 0) continue;
-            const nr = (r + dr + rows) % rows;
-            const nc = (c + dc + cols) % cols;
-            neighbors[idx].push(nr * cols + nc);
-          }
-        }
-      }
-    }
-    return { cols, rows, neighbors, polygons, centers, ruleLabel: 'B3/S23' };
-  }
-
-  if (topology === 'hex') {
-    const cols = 32;
-    const rows = 20;
-    const R = 11.4;
-    const dx = Math.sqrt(3) * R;
-    const dy = 1.5 * R;
-    const totalW = cols * dx + 0.5 * dx;
-    const totalH = (rows - 1) * dy + 2 * R;
-    const padX = (CANVAS_W - totalW) / 2;
-    const padY = (CANVAS_H - totalH) / 2;
-    const n = cols * rows;
-    const neighbors: number[][] = Array.from({ length: n }, () => []);
-    const polygons: Array<Array<[number, number]>> = [];
-    const centers: Array<[number, number]> = [];
-
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const idx = r * cols + c;
-        const cx = padX + (c + 0.5 + (r & 1 ? 0.5 : 0)) * dx;
-        const cy = padY + R + r * dy;
-        centers.push([cx, cy]);
-        const pts: Array<[number, number]> = [];
-        for (let k = 0; k < 6; k++) {
-          const ang = Math.PI / 6 + (k * Math.PI) / 3;
-          pts.push([cx + R * Math.cos(ang), cy + R * Math.sin(ang)]);
-        }
-        polygons.push(pts);
-
-        const offsets =
-          r & 1
-            ? [
-                [1, 0],
-                [1, -1],
-                [0, -1],
-                [-1, 0],
-                [0, 1],
-                [1, 1],
-              ]
-            : [
-                [1, 0],
-                [0, -1],
-                [-1, -1],
-                [-1, 0],
-                [-1, 1],
-                [0, 1],
-              ];
-        for (const [dc, dr] of offsets) {
-          const nr = (r + dr + rows) % rows;
-          const nc = (c + dc + cols) % cols;
-          neighbors[idx].push(nr * cols + nc);
-        }
-      }
-    }
-    return { cols, rows, neighbors, polygons, centers, ruleLabel: 'B2/S34' };
-  }
-
-  // Triangle 12-neighbor tessellation
-  const cols = 44;
-  const rows = 16;
-  const halfBase = 14.5;
-  const triH = 22.5;
-  const totalW = (cols + 1) * halfBase;
-  const totalH = rows * triH;
-  const padX = (CANVAS_W - totalW) / 2;
-  const padY = (CANVAS_H - totalH) / 2;
-  const n = cols * rows;
-  const neighbors: number[][] = Array.from({ length: n }, () => []);
-  const polygons: Array<Array<[number, number]>> = [];
-  const centers: Array<[number, number]> = [];
-
-  const gridVerts = (c: number, r: number): Array<[number, number]> =>
-    (c + r) % 2 === 0
-      ? [
-          [c + 1, r],
-          [c, r + 1],
-          [c + 2, r + 1],
-        ]
-      : [
-          [c, r],
-          [c + 2, r],
-          [c + 1, r + 1],
-        ];
-
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      const idx = r * cols + c;
-      const isUp = (c + r) % 2 === 0;
-      const xLeft = padX + c * halfBase;
-      const yTop = padY + r * triH;
-      const pts: Array<[number, number]> = isUp
-        ? [
-            [xLeft + halfBase, yTop],
-            [xLeft, yTop + triH],
-            [xLeft + 2 * halfBase, yTop + triH],
-          ]
-        : [
-            [xLeft, yTop],
-            [xLeft + 2 * halfBase, yTop],
-            [xLeft + halfBase, yTop + triH],
-          ];
-      polygons.push(pts);
-      centers.push([
-        (pts[0][0] + pts[1][0] + pts[2][0]) / 3,
-        (pts[0][1] + pts[1][1] + pts[2][1]) / 3,
-      ]);
-
-      const ownKeys = new Set(gridVerts(c, r).map(([vx, vy]) => `${vx},${vy}`));
-      for (let dr = -1; dr <= 1; dr++) {
-        for (let dc = -2; dc <= 2; dc++) {
-          if (dr === 0 && dc === 0) continue;
-          const nr = r + dr;
-          const nc = c + dc;
-          if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
-          const other = gridVerts(nc, nr);
-          if (other.some(([vx, vy]) => ownKeys.has(`${vx},${vy}`))) {
-            neighbors[idx].push(nr * cols + nc);
-          }
-        }
-      }
-    }
-  }
-  return { cols, rows, neighbors, polygons, centers, ruleLabel: 'B4/S345' };
-}
-
-function seedGrid(
-  spec: TopologySpec,
-  topology: GridTopology,
-  mode: InheritanceMode,
-  randomFill: boolean
-): Uint8Array {
-  const g = new Uint8Array(spec.cols * spec.rows);
-  const maxColors = mode === 'standard' ? 1 : mode === 'immigration' ? 2 : 4;
-
-  if (randomFill) {
-    const density = topology === 'hex' ? 0.23 : topology === 'triangle' ? 0.28 : 0.24;
-    for (let i = 0; i < g.length; i++) {
-      if (Math.random() < density) {
-        g[i] = 1 + Math.floor(Math.random() * maxColors);
-      }
-    }
-    return g;
-  }
-
-  const stamp = (c: number, r: number, color: number) => {
-    if (c >= 0 && c < spec.cols && r >= 0 && r < spec.rows) {
-      g[r * spec.cols + c] = 1 + ((color - 1) % maxColors);
-    }
-  };
-
-  if (topology === 'square') {
-    [
-      [5, 4],
-      [6, 5],
-      [4, 6],
-      [5, 6],
-      [6, 6],
-    ].forEach(([c, r]) => stamp(c, r, 1));
-    [
-      [40, 19],
-      [39, 18],
-      [41, 17],
-      [40, 17],
-      [39, 17],
-    ].forEach(([c, r]) => stamp(c, r, 2));
-    [
-      [23, 12],
-      [24, 12],
-      [22, 13],
-      [23, 13],
-      [23, 14],
-    ].forEach(([c, r]) => stamp(c, r, 3));
-    [
-      [14, 19],
-      [15, 19],
-      [16, 19],
-    ].forEach(([c, r]) => stamp(c, r, 4));
-    return g;
-  }
-
-  if (topology === 'hex') {
-    let seed = 4217;
-    for (let r = 3; r < spec.rows - 3; r++) {
-      for (let c = 4; c < spec.cols - 4; c++) {
-        seed = (seed * 1664525 + 1013904223) >>> 0;
-        if (seed % 100 < 22) {
-          stamp(c, r, 1 + ((seed >>> 16) % maxColors));
-        }
-      }
-    }
-    return g;
-  }
-
-  // Triangle deterministic LCG seed tuned for B4/S345
-  let seed = 7919;
-  for (let r = 2; r < spec.rows - 2; r++) {
-    for (let c = 4; c < spec.cols - 4; c++) {
-      seed = (seed * 1664525 + 1013904223) >>> 0;
-      if (seed % 100 < 28) {
-        stamp(c, r, 1 + ((seed >>> 16) % maxColors));
-      }
-    }
-  }
-  return g;
-}
-
-function stepTopology(
-  prev: Uint8Array,
-  spec: TopologySpec,
-  topology: GridTopology,
-  mode: InheritanceMode
-): Uint8Array {
-  const next = new Uint8Array(prev.length);
-  const birth = topology === 'square' ? [3] : topology === 'hex' ? [2] : [4];
-  const survive = topology === 'square' ? [2, 3] : topology === 'hex' ? [3, 4] : [3, 4, 5];
-
-  for (let i = 0; i < prev.length; i++) {
-    const self = prev[i];
-    const nbrs = spec.neighbors[i];
-    let liveCount = 0;
-    const counts = [0, 0, 0, 0, 0];
-
-    for (let k = 0; k < nbrs.length; k++) {
-      const v = prev[nbrs[k]];
-      if (v > 0) {
-        liveCount++;
-        counts[v]++;
-      }
-    }
-
-    if (self > 0) {
-      next[i] = survive.includes(liveCount) ? self : 0;
-    } else if (birth.includes(liveCount)) {
-      if (mode === 'standard') {
-        next[i] = 1;
-      } else if (mode === 'immigration') {
-        next[i] = counts[1] >= counts[2] ? 1 : 2;
-      } else {
-        let winner = 1;
-        let maxC = 0;
-        for (let c = 1; c <= 4; c++) {
-          if (counts[c] > maxC) {
-            maxC = counts[c];
-            winner = c;
-          }
-        }
-        if (maxC === 1) {
-          for (let c = 1; c <= 4; c++) {
-            if (counts[c] === 0) {
-              winner = c;
-              break;
-            }
-          }
-        }
-        next[i] = winner;
-      }
-    }
-  }
-  return next;
-}
-
-export function MultiTopologyLife({ locale, resolvedTheme }: MultiTopologyLifeProps) {
-  const prefersReduced =
-    typeof window !== 'undefined' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+export function MultiTopologyLife({
+  locale,
+  resolvedTheme,
+  copy,
+  onOpenContext,
+}: MultiTopologyLifeProps) {
+  const prefersReduced = useMemo(
+    () =>
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    []
+  );
 
   const [topology, setTopology] = useState<GridTopology>('hex');
   const [mode, setMode] = useState<InheritanceMode>('quadlife');
   const [running, setRunning] = useState<boolean>(!prefersReduced);
   const [generation, setGeneration] = useState<number>(0);
   const [aliveCount, setAliveCount] = useState<number>(0);
+  const [ruleLabel, setRuleLabel] = useState<string>('B2/S34');
   const [fps, setFps] = useState<number>(10);
+  const [canUndoClear, setCanUndoClear] = useState<boolean>(false);
+  const [cursorIdx, setCursorIdx] = useState<number>(0);
+  const [canvasFocused, setCanvasFocused] = useState<boolean>(false);
 
-  const spec = useMemo(() => buildTopologySpec(topology), [topology]);
-  const gridRef = useRef<Uint8Array>(seedGrid(spec, topology, mode, false));
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const specRef = useRef<TopologySpec | null>(null);
+  const gridRef = useRef<Uint8Array>(new Uint8Array(0));
+  const undoRef = useRef<{ grid: Uint8Array; generation: number } | null>(null);
+  const sizeRef = useRef<{ w: number; h: number }>({ w: 960, h: 640 });
   const inViewRef = useRef<boolean>(true);
+  const cursorIdxRef = useRef<number>(0);
+  const focusedRef = useRef<boolean>(false);
+  const themeRef = useRef<ResolvedTheme>(resolvedTheme);
+  const topologyRef = useRef<GridTopology>(topology);
+  const modeRef = useRef<InheritanceMode>(mode);
   const drawingRef = useRef<{ active: boolean; lastPt: [number, number] | null }>({
     active: false,
     lastPt: null,
   });
 
-  // Reset grid whenever topology or color inheritance mode changes
-  useEffect(() => {
-    gridRef.current = seedGrid(spec, topology, mode, false);
-    setGeneration(0);
-  }, [spec, topology, mode]);
+  themeRef.current = resolvedTheme;
+  topologyRef.current = topology;
+  modeRef.current = mode;
+  cursorIdxRef.current = cursorIdx;
+  focusedRef.current = canvasFocused;
 
   const drawGrid = useCallback(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    const spec = specRef.current;
+    if (!canvas || !spec) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    const { w, h } = sizeRef.current;
+    if (w <= 0 || h <= 0) return;
+
     const dpr = window.devicePixelRatio || 1;
-    if (canvas.width !== Math.round(CANVAS_W * dpr) || canvas.height !== Math.round(CANVAS_H * dpr)) {
-      canvas.width = Math.round(CANVAS_W * dpr);
-      canvas.height = Math.round(CANVAS_H * dpr);
+    const tw = Math.round(w * dpr);
+    const th = Math.round(h * dpr);
+    if (canvas.width !== tw || canvas.height !== th) {
+      canvas.width = tw;
+      canvas.height = th;
     }
 
     ctx.save();
     ctx.scale(dpr, dpr);
 
-    const isDark = resolvedTheme === 'dark';
-    const bg = isDark ? '#0f1419' : '#faf8f4';
-    const gridStroke = isDark ? '#1e2833' : '#dfd8c8';
+    const isDark = themeRef.current === 'dark';
+    const bg = isDark ? '#090d12' : '#f1f4f8';
+    const gridStroke = isDark ? 'rgba(148, 163, 184, 0.11)' : 'rgba(15, 23, 42, 0.095)';
     const palette = isDark
-      ? ['', '#34c6ad', '#ff694d', '#e5b84b', '#8da9ff']
-      : ['', '#0f6b5c', '#c83e26', '#9a6500', '#234f8c'];
+      ? ['', '#2dd4bf', '#f97056', '#38bdf8', '#c084fc']
+      : ['', '#0d7466', '#c23b22', '#1d4ed8', '#7c3aed'];
 
     ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+    ctx.fillRect(0, 0, w, h);
 
     const g = gridRef.current;
     let alive = 0;
 
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = gridStroke;
-
+    // 1. Batched single-path grid lattice stroke (10x faster than per-polygon strokes)
+    ctx.beginPath();
     for (let i = 0; i < spec.polygons.length; i++) {
       const pts = spec.polygons[i];
-      const v = g[i];
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let k = 1; k < pts.length; k++) {
+        ctx.lineTo(pts[k][0], pts[k][1]);
+      }
+      ctx.closePath();
+    }
+    ctx.strokeStyle = gridStroke;
+    ctx.lineWidth = 0.9;
+    ctx.stroke();
 
+    // 2. Group filled cells by species color (at most 4 path flushes)
+    const buckets: number[][] = [[], [], [], [], []];
+    for (let i = 0; i < g.length; i++) {
+      const v = g[i];
+      if (v > 0 && v <= 4) {
+        alive++;
+        buckets[v].push(i);
+      }
+    }
+
+    for (let color = 1; color <= 4; color++) {
+      const list = buckets[color];
+      if (list.length === 0) continue;
+      ctx.beginPath();
+      for (let m = 0; m < list.length; m++) {
+        const pts = spec.polygons[list[m]];
+        if (!pts) continue;
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        for (let k = 1; k < pts.length; k++) {
+          ctx.lineTo(pts[k][0], pts[k][1]);
+        }
+        ctx.closePath();
+      }
+      ctx.fillStyle = palette[color];
+      ctx.fill();
+    }
+
+    // 3. Highlight keyboard cursor cell when canvas is keyboard-focused
+    if (focusedRef.current && spec.polygons[cursorIdxRef.current]) {
+      const pts = spec.polygons[cursorIdxRef.current];
       ctx.beginPath();
       ctx.moveTo(pts[0][0], pts[0][1]);
       for (let k = 1; k < pts.length; k++) {
         ctx.lineTo(pts[k][0], pts[k][1]);
       }
       ctx.closePath();
-
-      if (v > 0) {
-        alive++;
-        ctx.fillStyle = palette[v] || palette[1];
-        ctx.fill();
-      }
+      ctx.strokeStyle = isDark ? '#f8fafc' : '#0d1520';
+      ctx.lineWidth = 2.4;
       ctx.stroke();
     }
 
     ctx.restore();
     setAliveCount(alive);
-  }, [resolvedTheme, spec]);
+  }, []);
+
+  const rebuildSpec = useCallback(
+    (topo: GridTopology, inhMode: InheritanceMode, randomFill: boolean) => {
+      const canvas = canvasRef.current;
+      const rect = canvas?.getBoundingClientRect();
+      const w = rect && rect.width > 0 ? rect.width : sizeRef.current.w;
+      const h = rect && rect.height > 0 ? rect.height : sizeRef.current.h;
+      sizeRef.current = { w, h };
+
+      const targetPx = w < 640 ? 20 : 24;
+      const spec = buildTopologySpec(topo, w, h, targetPx, 1750);
+      specRef.current = spec;
+      setRuleLabel(spec.ruleLabel);
+      gridRef.current = seedGrid(spec, topo, inhMode, randomFill, false);
+      undoRef.current = null;
+      setCanUndoClear(false);
+      setGeneration(0);
+      const centerIdx = Math.floor(spec.rows / 2) * spec.cols + Math.floor(spec.cols / 2);
+      setCursorIdx(centerIdx);
+      cursorIdxRef.current = centerIdx;
+      drawGrid();
+    },
+    [drawGrid]
+  );
+
+  // Build initial full-bleed board & handle ResizeObserver smoothly
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const handleResize = () => {
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      if (
+        specRef.current &&
+        Math.abs(rect.width - sizeRef.current.w) < 20 &&
+        Math.abs(rect.height - sizeRef.current.h) < 20
+      ) {
+        return;
+      }
+      rebuildSpec(topologyRef.current, modeRef.current, false);
+    };
+
+    handleResize();
+    const ro = new ResizeObserver(handleResize);
+    ro.observe(canvas);
+    return () => ro.disconnect();
+  }, [rebuildSpec]);
+
+  useEffect(() => {
+    rebuildSpec(topology, mode, false);
+  }, [topology, mode, rebuildSpec]);
 
   useEffect(() => {
     drawGrid();
-  }, [drawGrid, spec, mode, topology]);
+  }, [resolvedTheme, canvasFocused, cursorIdx, drawGrid]);
 
   const advance = useCallback(() => {
-    gridRef.current = stepTopology(gridRef.current, spec, topology, mode);
+    const spec = specRef.current;
+    if (!spec) return;
+    undoRef.current = null;
+    setCanUndoClear(false);
+    gridRef.current = stepTopology(gridRef.current, spec, topologyRef.current, modeRef.current);
     setGeneration((n) => n + 1);
     drawGrid();
-  }, [spec, topology, mode, drawGrid]);
+  }, [drawGrid]);
 
-  // Off-screen pause via IntersectionObserver
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -443,65 +241,31 @@ export function MultiTopologyLife({ locale, resolvedTheme }: MultiTopologyLifePr
   useEffect(() => {
     if (!running) return;
     const id = window.setInterval(() => {
-      if (inViewRef.current) advance();
+      if (inViewRef.current && document.visibilityState === 'visible') advance();
     }, Math.round(1000 / fps));
     return () => window.clearInterval(id);
   }, [running, fps, advance]);
 
-  const hitTestCell = (px: number, py: number): number => {
-    if (topology === 'square') {
-      const cell = 14;
-      const padX = (CANVAS_W - spec.cols * cell) / 2;
-      const padY = (CANVAS_H - spec.rows * cell) / 2;
-      const c = Math.floor((px - padX) / cell);
-      const r = Math.floor((py - padY) / cell);
-      if (c >= 0 && c < spec.cols && r >= 0 && r < spec.rows) {
-        return r * spec.cols + c;
-      }
-      return -1;
-    }
-
-    if (topology === 'hex') {
-      let best = -1;
-      let bestDist = 13 * 13;
-      for (let i = 0; i < spec.centers.length; i++) {
-        const [cx, cy] = spec.centers[i];
-        const d2 = (px - cx) * (px - cx) + (py - cy) * (py - cy);
-        if (d2 < bestDist) {
-          bestDist = d2;
-          best = i;
-        }
-      }
-      return best;
-    }
-
-    for (let i = 0; i < spec.polygons.length; i++) {
-      const [cx, cy] = spec.centers[i];
-      if (Math.abs(px - cx) > 20 || Math.abs(py - cy) > 20) continue;
-      const pts = spec.polygons[i];
-      if (pointInTri(px, py, pts[0], pts[1], pts[2])) {
-        return i;
-      }
-    }
-    return -1;
-  };
-
   const paintStroke = (clientX: number, clientY: number) => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    const spec = specRef.current;
+    if (!canvas || !spec) return;
     const rect = canvas.getBoundingClientRect();
-    const x = ((clientX - rect.left) * CANVAS_W) / rect.width;
-    const y = ((clientY - rect.top) * CANVAS_H) / rect.height;
+    const x = ((clientX - rect.left) * spec.width) / rect.width;
+    const y = ((clientY - rect.top) * spec.height) / rect.height;
 
     const maxColors = mode === 'standard' ? 1 : mode === 'immigration' ? 2 : 4;
     const prev = drawingRef.current.lastPt;
     const dist = prev ? Math.hypot(x - prev[0], y - prev[1]) : 0;
     const steps = prev ? Math.max(1, Math.ceil(dist / 6)) : 1;
 
+    undoRef.current = null;
+    setCanUndoClear(false);
+
     for (let s = 0; s <= steps; s++) {
       const ix = prev ? prev[0] + ((x - prev[0]) * s) / steps : x;
       const iy = prev ? prev[1] + ((y - prev[1]) * s) / steps : y;
-      const idx = hitTestCell(ix, iy);
+      const idx = hitTestTopologyCell(spec, topology, ix, iy);
       if (idx >= 0) {
         gridRef.current[idx] = 1 + (idx % maxColors);
       }
@@ -511,21 +275,135 @@ export function MultiTopologyLife({ locale, resolvedTheme }: MultiTopologyLifePr
   };
 
   const resetBoard = (randomFill: boolean) => {
-    gridRef.current = seedGrid(spec, topology, mode, randomFill);
+    const spec = specRef.current;
+    if (!spec) return;
+    undoRef.current = null;
+    setCanUndoClear(false);
+    gridRef.current = seedGrid(spec, topology, mode, randomFill, false);
     setGeneration(0);
     drawGrid();
   };
 
   const clearBoard = () => {
+    const spec = specRef.current;
+    if (!spec) return;
+    undoRef.current = {
+      grid: new Uint8Array(gridRef.current),
+      generation,
+    };
+    setCanUndoClear(true);
     setRunning(false);
     gridRef.current = new Uint8Array(spec.cols * spec.rows);
     setGeneration(0);
     drawGrid();
   };
 
+  const undoClear = () => {
+    if (!undoRef.current) return;
+    gridRef.current = new Uint8Array(undoRef.current.grid);
+    setGeneration(undoRef.current.generation);
+    undoRef.current = null;
+    setCanUndoClear(false);
+    drawGrid();
+  };
+
+  const handleCanvasKeyDown = (e: KeyboardEvent<HTMLCanvasElement>) => {
+    const spec = specRef.current;
+    if (!spec) return;
+    const cur = cursorIdxRef.current;
+    const row = Math.floor(cur / spec.cols);
+    const col = cur % spec.cols;
+
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      setCursorIdx(row * spec.cols + ((col + 1) % spec.cols));
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      setCursorIdx(row * spec.cols + ((col - 1 + spec.cols) % spec.cols));
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setCursorIdx(((row + 1) % spec.rows) * spec.cols + col);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setCursorIdx(((row - 1 + spec.rows) % spec.rows) * spec.cols + col);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      undoRef.current = null;
+      setCanUndoClear(false);
+      seedLocalCluster(gridRef.current, spec, mode, cur);
+      drawGrid();
+    } else if (e.key === ' ') {
+      e.preventDefault();
+      setRunning((r) => !r);
+    } else if (e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      advance();
+    } else if (e.key.toLowerCase() === 'r') {
+      e.preventDefault();
+      resetBoard(true);
+    } else if (e.key.toLowerCase() === 'c') {
+      e.preventDefault();
+      clearBoard();
+    }
+  };
+
   return (
-    <div className="gol-shell">
-      <div className="gol-toolbar">
+    <div className="gol-fullbleed">
+      <canvas
+        ref={canvasRef}
+        className="gol-canvas-full"
+        tabIndex={0}
+        onFocus={() => setCanvasFocused(true)}
+        onBlur={() => setCanvasFocused(false)}
+        onKeyDown={handleCanvasKeyDown}
+        onPointerDown={(e) => {
+          drawingRef.current = { active: true, lastPt: null };
+          e.currentTarget.setPointerCapture(e.pointerId);
+          paintStroke(e.clientX, e.clientY);
+        }}
+        onPointerMove={(e) => {
+          if (drawingRef.current.active) {
+            paintStroke(e.clientX, e.clientY);
+          }
+        }}
+        onPointerUp={() => {
+          drawingRef.current = { active: false, lastPt: null };
+        }}
+        onPointerCancel={() => {
+          drawingRef.current = { active: false, lastPt: null };
+        }}
+        aria-label={
+          locale === 'en'
+            ? 'Full-screen cellular automaton; drag pointer to draw cells, or use arrows to move cursor, Enter to seed, Space to play or pause'
+            : 'Pełnoekranowy automat komórkowy; rysuj kursorem lub użyj strzałek, Enter aby zasiać komórki, Spacja aby zatrzymać'
+        }
+      />
+
+      <div className="gol-telemetry-pill mono tabular">
+        <span>{topology.toUpperCase()}</span>
+        <span>·</span>
+        <span>{ruleLabel}</span>
+        <span>·</span>
+        <span>
+          {locale === 'en' ? 'Gen' : 'Gen'} {generation}
+        </span>
+        <span>·</span>
+        <span>
+          {aliveCount} {locale === 'en' ? 'alive' : 'żywych'}
+        </span>
+      </div>
+
+      {onOpenContext && (
+        <button
+          type="button"
+          className="gol-context-btn btn btn-compact"
+          onClick={onOpenContext}
+        >
+          {copy.inspector.labContextBtn}
+        </button>
+      )}
+
+      <div className="gol-floating-dock">
         <div
           className="segmented"
           role="group"
@@ -554,7 +432,7 @@ export function MultiTopologyLife({ locale, resolvedTheme }: MultiTopologyLifePr
           </button>
         </div>
 
-        <div className="gol-group">
+        <div className="gol-dock-actions">
           <button
             type="button"
             className="btn btn-compact btn-primary"
@@ -575,9 +453,16 @@ export function MultiTopologyLife({ locale, resolvedTheme }: MultiTopologyLifePr
           <button type="button" className="btn btn-compact" onClick={clearBoard}>
             <span>{locale === 'en' ? 'Clear' : 'Wyczyść'}</span>
           </button>
+
+          {canUndoClear && (
+            <button type="button" className="btn btn-compact" onClick={undoClear}>
+              <ResetIcon size={13} />
+              <span>{locale === 'en' ? 'Undo' : 'Cofnij'}</span>
+            </button>
+          )}
         </div>
 
-        <div className="gol-group">
+        <div className="gol-dock-params">
           <select
             className="gol-select"
             aria-label={locale === 'en' ? 'Color inheritance mode' : 'Tryb dziedziczenia'}
@@ -602,49 +487,6 @@ export function MultiTopologyLife({ locale, resolvedTheme }: MultiTopologyLifePr
             <span className="tabular">{fps} Hz</span>
           </label>
         </div>
-      </div>
-
-      <canvas
-        ref={canvasRef}
-        className="gol-canvas"
-        onPointerDown={(e) => {
-          drawingRef.current = { active: true, lastPt: null };
-          e.currentTarget.setPointerCapture(e.pointerId);
-          paintStroke(e.clientX, e.clientY);
-        }}
-        onPointerMove={(e) => {
-          if (drawingRef.current.active) {
-            paintStroke(e.clientX, e.clientY);
-          }
-        }}
-        onPointerUp={() => {
-          drawingRef.current = { active: false, lastPt: null };
-        }}
-        onPointerCancel={() => {
-          drawingRef.current = { active: false, lastPt: null };
-        }}
-        aria-label={
-          locale === 'en'
-            ? 'Interactive multi-topology cellular automaton grid; drag pointer to paint live cells'
-            : 'Interaktywny wielotopologiczny automat komórkowy; przeciągnij kursorem, aby rysować żywe komórki'
-        }
-      />
-
-      <div className="gol-stats tabular">
-        <span>
-          {locale === 'en' ? 'Topology:' : 'Topologia:'} {topology.toUpperCase()} ({spec.ruleLabel})
-        </span>
-        <span>
-          {locale === 'en' ? 'Generation:' : 'Generacja:'} {generation}
-        </span>
-        <span>
-          {locale === 'en' ? 'Alive:' : 'Żywe:'} {aliveCount}
-        </span>
-        <span className="gol-stats-hint">
-          {locale === 'en'
-            ? 'Drag to draw cells'
-            : 'Przeciągnij, aby rysować'}
-        </span>
       </div>
     </div>
   );

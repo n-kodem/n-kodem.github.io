@@ -1,8 +1,33 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <rect width="64" height="64" rx="8" fill="#10151a"/>
-  <rect x="6" y="6" width="52" height="52" rx="4" fill="none" stroke="#f2efe8" stroke-width="2"/>
-  <circle cx="22" cy="22" r="5" fill="#0f6b5c"/>
-  <circle cx="42" cy="22" r="5" fill="#c83e26"/>
-  <circle cx="32" cy="42" r="5" fill="#f2efe8"/>
-  <path d="M26 22 H37 M39 26 L34 38 M30 38 L24 26" stroke="#c83e26" stroke-width="2" fill="none"/>
+  <rect x="1" y="1" width="62" height="62" rx="14" fill="#090d12" stroke="#1e2d3b" stroke-width="2" />
+  <polygon
+    points="32,11 50.2,21.5 50.2,42.5 32,53 13.8,42.5 13.8,21.5"
+    fill="#10161f"
+    stroke="#2dd4bf"
+    stroke-opacity="0.72"
+    stroke-width="3"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M13.8 42.5 Q22 36 32 32 Q36 22 32 11"
+    fill="none"
+    stroke="#2dd4bf"
+    stroke-opacity="0.55"
+    stroke-width="2.6"
+    stroke-linecap="round"
+  />
+  <path
+    d="M32 32 Q41 35 50.2 42.5"
+    fill="none"
+    stroke="#919fb2"
+    stroke-opacity="0.6"
+    stroke-width="2.4"
+    stroke-linecap="round"
+  />
+  <circle cx="32" cy="32" r="10.5" fill="#090d12" />
+  <circle cx="32" cy="32" r="10.5" fill="none" stroke="#2dd4bf" stroke-opacity="0.55" stroke-width="1.8" />
+  <circle cx="32" cy="32" r="6.8" fill="#2dd4bf" />
+  <circle cx="32" cy="11" r="4.2" fill="#5eead4" />
+  <circle cx="50.2" cy="42.5" r="3.6" fill="#f0f4f8" />
+  <circle cx="13.8" cy="42.5" r="3.6" fill="#f0f4f8" />
 </svg>

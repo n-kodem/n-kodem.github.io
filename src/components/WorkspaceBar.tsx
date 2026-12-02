@@ -1,7 +1,7 @@
 import { useRef, type KeyboardEvent } from 'react';
 import type { Locale, WorkbenchCopy, WorkspaceView } from '../data/graphModel';
 import type { ResolvedTheme } from '../hooks/useTheme';
-import { MoonIcon, SearchIcon, SunIcon } from './Icons';
+import { ArrowUpRightIcon, DownloadIcon, GitHubIcon, MoonIcon, SearchIcon, SunIcon } from './Icons';
 
 interface WorkspaceBarProps {
   locale: Locale;
@@ -10,7 +10,6 @@ interface WorkspaceBarProps {
   onToggleTheme: () => void;
   activeView: WorkspaceView;
   onSelectView: (view: WorkspaceView) => void;
-  onSelectSubject: () => void;
   onOpenPalette: () => void;
   copy: WorkbenchCopy;
 }
@@ -22,7 +21,6 @@ export function WorkspaceBar({
   onToggleTheme,
   activeView,
   onSelectView,
-  onSelectSubject,
   onOpenPalette,
   copy,
 }: WorkspaceBarProps) {
@@ -54,19 +52,7 @@ export function WorkspaceBar({
   };
 
   return (
-    <header className="workspace-bar">
-      <div className="bar-identity">
-        <button
-          type="button"
-          className="bar-brand-btn"
-          onClick={onSelectSubject}
-          title={copy.inspector.backToSubject}
-        >
-          <span className="bar-brand-name">Nikodem Reszka</span>
-          <span className="bar-brand-role mono">{copy.bar.availability}</span>
-        </button>
-      </div>
-
+    <header className="workspace-bar site-masthead">
       <div
         className="bar-tabs"
         role="tablist"
@@ -89,10 +75,8 @@ export function WorkspaceBar({
               tabIndex={selected ? 0 : -1}
               className="bar-tab"
               onClick={() => onSelectView(tab.id)}
+              title={`${tab.label} (${tab.shortcut})`}
             >
-              <span className="bar-tab-index mono" aria-hidden="true">
-                {tab.shortcut.padStart(2, '0')}
-              </span>
               <span className="bar-tab-label">{tab.label}</span>
             </button>
           );
@@ -100,36 +84,66 @@ export function WorkspaceBar({
       </div>
 
       <div className="bar-actions">
+        <a
+          className="bar-cv-link"
+          href={copy.bar.cvHref}
+          download={copy.bar.cvFilename}
+          aria-label={copy.inspector.heroCtaPrimary}
+        >
+          <DownloadIcon size={13} />
+          <span className="bar-cv-full">{copy.bar.cvShort}</span>
+          <span className="bar-cv-compact" aria-hidden="true">
+            CV
+          </span>
+        </a>
+
+        <a
+          className="bar-util-btn bar-github-link"
+          href={copy.contact.githubUrl}
+          target="_blank"
+          rel="noreferrer noopener"
+          aria-label="GitHub"
+          title="github.com/n-kodem"
+        >
+          <GitHubIcon size={14} />
+          <span className="bar-github-label">
+            <span>{copy.bar.githubLabel}</span>
+            <ArrowUpRightIcon size={12} />
+          </span>
+        </a>
+
+        <span className="masthead-sep" aria-hidden="true" />
+
+        <button
+          type="button"
+          className="bar-util-btn bar-lang-btn"
+          aria-label={
+            locale === 'en'
+              ? 'Switch language to Polish'
+              : 'Zmień język na angielski'
+          }
+          onClick={() => onChangeLocale(locale === 'en' ? 'pl' : 'en')}
+        >
+          <span className={locale === 'en' ? 'lang-code is-active' : 'lang-code'}>
+            EN
+          </span>
+          <span className="lang-slash" aria-hidden="true">
+            /
+          </span>
+          <span className={locale === 'pl' ? 'lang-code is-active' : 'lang-code'}>
+            PL
+          </span>
+        </button>
+
         <button
           type="button"
           className="bar-util-btn bar-util-icon palette-trigger"
           onClick={onOpenPalette}
-          aria-label={copy.palette.title}
+          aria-label={`${copy.palette.title} (Ctrl+K)`}
           title={`${copy.bar.paletteBtn} (Ctrl+K)`}
         >
           <SearchIcon size={15} />
-          <span className="palette-label">{copy.bar.paletteBtn}</span>
         </button>
-
-        <div className="bar-lang segmented" role="group" aria-label={copy.bar.langLabel}>
-          <button
-            type="button"
-            aria-pressed={locale === 'en'}
-            onClick={() => onChangeLocale('en')}
-          >
-            EN
-          </button>
-          <span className="bar-lang-sep" aria-hidden="true">
-            |
-          </span>
-          <button
-            type="button"
-            aria-pressed={locale === 'pl'}
-            onClick={() => onChangeLocale('pl')}
-          >
-            PL
-          </button>
-        </div>
 
         <button
           type="button"

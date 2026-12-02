@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
   GRAPH_EDGES,
   GRAPH_ENTITIES,
+  countCategoryRecords,
+  type CategoryLens,
   type EntityCategory,
   type GraphEntity,
   type Locale,
@@ -15,6 +17,8 @@ interface SimNode extends GraphEntity {
   y: number;
   vx: number;
   vy: number;
+  restX: number;
+  restY: number;
 }
 
 interface CameraState {
@@ -30,14 +34,65 @@ interface CaseGraphCanvasProps {
   resolvedTheme: ResolvedTheme;
   copy: WorkbenchCopy;
   visibleIds: Set<string>;
+  category: CategoryLens;
+  onChangeCategory: (cat: CategoryLens) => void;
   selectedId: string;
+  inspectorOpen: boolean;
   onSelectEntity: (id: string) => void;
+  onDismissInspector: () => void;
+  onInteract: () => void;
 }
 
+const DESKTOP_BP = 900;
 const COMPACT_BP = 640;
-const MIN_WORLD_W = 680;
-const MIN_WORLD_H = 450;
+const MIN_WORLD_W = 580;
+const MIN_WORLD_H = 440;
 const MAX_ZOOM = 2.6;
+const CAREER_CHAIN_EDGES = new Set(['e-sanders-intern', 'e-intern-dev', 'e-dev-24']);
+
+// Asymmetric desktop rest coordinates keep the top-left hero zone completely open
+// and lay out the career path left-to-right: Sanders (2021) -> Ambii KWP (02.2023) -> OSINT (07.2023) -> VAT & APIs (2024-25)
+const DESKTOP_HOME: Record<string, [number, number]> = {
+  subject: [0.63, 0.48],
+  'sanders-2021': [0.46, 0.25],
+  'ambii-2023-intern': [0.6, 0.17],
+  'ambii-2023-dev': [0.77, 0.2],
+  'ambii-2024': [0.87, 0.38],
+  'edu-ug': [0.88, 0.57],
+  'edu-wsb': [0.76, 0.67],
+  'cert-training': [0.85, 0.78],
+  'contact-node': [0.72, 0.84],
+  'edu-tech': [0.59, 0.72],
+  'proj-school-suite': [0.47, 0.84],
+  'proj-ure': [0.32, 0.79],
+  'proj-melodia': [0.21, 0.68],
+  'proj-edziennik': [0.15, 0.53],
+  'proj-gol': [0.43, 0.5],
+};
+
+// Centered balanced coordinates for narrow tablets & mobile so fitCamera shows all 15 unclipped
+const COMPACT_HOME: Record<string, [number, number]> = {
+  subject: [0.5, 0.48],
+  'contact-node': [0.13, 0.14],
+  'sanders-2021': [0.31, 0.22],
+  'ambii-2023-intern': [0.49, 0.12],
+  'ambii-2023-dev': [0.71, 0.17],
+  'ambii-2024': [0.84, 0.35],
+  'edu-ug': [0.85, 0.56],
+  'cert-training': [0.8, 0.76],
+  'edu-wsb': [0.65, 0.64],
+  'edu-tech': [0.55, 0.82],
+  'proj-school-suite': [0.35, 0.86],
+  'proj-ure': [0.16, 0.76],
+  'proj-melodia': [0.14, 0.6],
+  'proj-gol': [0.27, 0.47],
+  'proj-edziennik': [0.14, 0.34],
+};
+
+function getHomeCoords(id: string, simW: number): [number, number] {
+  const map = simW >= DESKTOP_BP ? DESKTOP_HOME : COMPACT_HOME;
+  return map[id] ?? [0.5, 0.5];
+}
 
 function getSimSize(w: number, h: number) {
   return { simW: Math.max(w, MIN_WORLD_W), simH: Math.max(h, MIN_WORLD_H) };
@@ -45,50 +100,53 @@ function getSimSize(w: number, h: number) {
 
 function getViewportClass(w: number, h: number): ViewportClass {
   if (w < COMPACT_BP) return 'compact';
-  if (h < MIN_WORLD_H || w < MIN_WORLD_W) return 'medium';
+  if (w < DESKTOP_BP || h < MIN_WORLD_H) return 'medium';
   return 'desktop';
 }
 
-function getNodeGeometry(category: EntityCategory) {
-  return category === 'subject'
-    ? {
-        hw: 72,
-        hh: 26,
-        mono: '500 9.5px "JetBrains Mono", monospace',
-        title: '700 12.5px "Bricolage Grotesque", sans-serif',
-        pad: 12,
-      }
-    : {
-        hw: 58,
-        hh: 22,
-        mono: '500 9px "JetBrains Mono", monospace',
-        title: '600 11px "Golos Text", sans-serif',
-        pad: 12,
-      };
+function getNodeRadius(entity: GraphEntity): number {
+  if (entity.category === 'subject') return 25;
+  if (entity.id === 'sanders-2021') return 11;
+  if (entity.id === 'ambii-2023-intern') return 13.5;
+  if (entity.id === 'ambii-2023-dev') return 16.5;
+  if (entity.id === 'ambii-2024') return 21;
+  if (entity.weight === 3) return 21;
+  if (entity.weight === 2) return 15;
+  return 11;
 }
 
-function measureNodeBox(
+function measureNodeExtent(
   ctx: CanvasRenderingContext2D | null,
   node: GraphEntity,
   locale: Locale,
-  cache: Map<string, number>
+  cache: Map<string, { r: number; labelHW: number; totalTop: number; totalBottom: number }>
 ) {
-  const geom = getNodeGeometry(node.category);
   const key = `${locale}:${node.id}`;
-  let hw = cache.get(key);
-  if (hw === undefined) {
+  let cached = cache.get(key);
+  if (!cached) {
+    const r = getNodeRadius(node);
+    const isTier3 = node.weight === 3;
+    const font = isTier3
+      ? '700 12.5px "Bricolage Grotesque", sans-serif'
+      : '600 11px "Golos Text", sans-serif';
     const label = node.shortLabel[locale];
     let textW = label.length * 6.5;
     if (ctx) {
       ctx.save();
-      ctx.font = geom.title;
+      ctx.font = font;
       textW = ctx.measureText(label).width;
       ctx.restore();
     }
-    hw = Math.max(geom.hw, Math.ceil(textW / 2) + 10);
-    if (ctx) cache.set(key, hw);
+    const labelHW = Math.max(r + 6, Math.ceil(textW / 2) + 8);
+    cached = {
+      r,
+      labelHW,
+      totalTop: r + 8,
+      totalBottom: r + 26,
+    };
+    if (ctx) cache.set(key, cached);
   }
-  return { ...geom, hw };
+  return cached;
 }
 
 function rectsIntersect(
@@ -104,23 +162,41 @@ function rectsIntersect(
   return ax1 < bx2 && ax2 > bx1 && ay1 < by2 && ay2 > by1;
 }
 
+function quadBezierPoint(
+  x1: number,
+  y1: number,
+  cpx: number,
+  cpy: number,
+  x2: number,
+  y2: number,
+  t: number
+): [number, number] {
+  const inv = 1 - t;
+  return [
+    inv * inv * x1 + 2 * inv * t * cpx + t * t * x2,
+    inv * inv * y1 + 2 * inv * t * cpy + t * t * y2,
+  ];
+}
+
 export function CaseGraphCanvas({
   locale,
   resolvedTheme,
   copy,
   visibleIds,
+  category,
+  onChangeCategory,
   selectedId,
+  inspectorOpen,
   onSelectEntity,
+  onDismissInspector,
+  onInteract,
 }: CaseGraphCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const zoomReadoutRef = useRef<HTMLSpanElement | null>(null);
-  const sizeRef = useRef<{ w: number; h: number }>({ w: 780, h: 640 });
+
+  const sizeRef = useRef<{ w: number; h: number }>({ w: 1200, h: 780 });
   const prevRectRef = useRef<{ w: number; h: number }>({ w: 0, h: 0 });
-  const cameraRef = useRef<CameraState>({
-    zoom: 1,
-    panX: 0,
-    panY: 0,
-  });
+  const cameraRef = useRef<CameraState>({ zoom: 1, panX: 0, panY: 0 });
   const cameraTargetRef = useRef<CameraState | null>(null);
   const panVelocityRef = useRef<{ vx: number; vy: number }>({ vx: 0, vy: 0 });
   const zoomPctRef = useRef(-1);
@@ -129,17 +205,23 @@ export function CaseGraphCanvas({
   const viewportClassRef = useRef<ViewportClass | null>(null);
 
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [keyboardFocusId, setKeyboardFocusId] = useState<string | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [panning, setPanning] = useState(false);
 
   const nodesRef = useRef<SimNode[]>(
-    GRAPH_ENTITIES.map((e) => ({
-      ...e,
-      x: e.homeX * 780,
-      y: e.homeY * 640,
-      vx: 0,
-      vy: 0,
-    }))
+    GRAPH_ENTITIES.map((e) => {
+      const [hx, hy] = getHomeCoords(e.id, 1200);
+      return {
+        ...e,
+        x: hx * 1200,
+        y: hy * 780,
+        vx: 0,
+        vy: 0,
+        restX: hx * 1200,
+        restY: hy * 780,
+      };
+    })
   );
 
   const dragStateRef = useRef<{
@@ -209,24 +291,32 @@ export function CaseGraphCanvas({
   });
 
   const lastTapRef = useRef<{ time: number; sx: number; sy: number } | null>(null);
-
   const inViewRef = useRef(true);
   const visibleRef = useRef(visibleIds);
   const selectedRef = useRef(selectedId);
-  const prevSelectedIdRef = useRef(selectedId);
+  const inspectorOpenRef = useRef(inspectorOpen);
   const hoveredRef = useRef(hoveredId);
+  const keyboardFocusRef = useRef(keyboardFocusId);
   const themeRef = useRef(resolvedTheme);
   const localeRef = useRef(locale);
   const onSelectEntityRef = useRef(onSelectEntity);
-  const pulseRef = useRef(0);
-  const boxCacheRef = useRef<Map<string, number>>(new Map());
+  const onDismissInspectorRef = useRef(onDismissInspector);
+  const onInteractRef = useRef(onInteract);
+  const phaseRef = useRef(0);
+  const extentCacheRef = useRef<
+    Map<string, { r: number; labelHW: number; totalTop: number; totalBottom: number }>
+  >(new Map());
 
   visibleRef.current = visibleIds;
   selectedRef.current = selectedId;
+  inspectorOpenRef.current = inspectorOpen;
   hoveredRef.current = hoveredId;
+  keyboardFocusRef.current = keyboardFocusId;
   themeRef.current = resolvedTheme;
   localeRef.current = locale;
   onSelectEntityRef.current = onSelectEntity;
+  onDismissInspectorRef.current = onDismissInspector;
+  onInteractRef.current = onInteract;
 
   const prefersReduced = useMemo(
     () =>
@@ -254,11 +344,11 @@ export function CaseGraphCanvas({
     let minY = Infinity;
     let maxY = -Infinity;
     for (const n of nodesList) {
-      const g = measureNodeBox(ctx, n, activeLoc, boxCacheRef.current);
-      if (n.x - g.hw < minX) minX = n.x - g.hw;
-      if (n.x + g.hw > maxX) maxX = n.x + g.hw;
-      if (n.y - g.hh < minY) minY = n.y - g.hh;
-      if (n.y + g.hh > maxY) maxY = n.y + g.hh;
+      const ext = measureNodeExtent(ctx, n, activeLoc, extentCacheRef.current);
+      if (n.x - ext.labelHW < minX) minX = n.x - ext.labelHW;
+      if (n.x + ext.labelHW > maxX) maxX = n.x + ext.labelHW;
+      if (n.y - ext.totalTop < minY) minY = n.y - ext.totalTop;
+      if (n.y + ext.totalBottom > maxY) maxY = n.y + ext.totalBottom;
     }
     if (!Number.isFinite(minX)) {
       const { simW, simH } = getSimSize(sizeRef.current.w, sizeRef.current.h);
@@ -299,7 +389,7 @@ export function CaseGraphCanvas({
     (preferVisible = false): CameraState => {
       const { w, h } = sizeRef.current;
       const { simW, simH } = getSimSize(w, h);
-      if (!preferVisible && w >= MIN_WORLD_W && h >= MIN_WORLD_H) {
+      if (!preferVisible && w >= DESKTOP_BP && h >= MIN_WORLD_H) {
         return { zoom: 1, panX: 0, panY: 0 };
       }
       const allNodes = nodesRef.current;
@@ -309,43 +399,25 @@ export function CaseGraphCanvas({
           ? allNodes.filter((n) => visible.has(n.id))
           : allNodes;
       const bounds = getNodesBounds(targetNodes);
-      const boxW = Math.max(120, bounds.maxX - bounds.minX);
-      const boxH = Math.max(80, bounds.maxY - bounds.minY);
-      const pad = w < 540 ? 14 : 24;
+      const boxW = Math.max(140, bounds.maxX - bounds.minX);
+      const boxH = Math.max(100, bounds.maxY - bounds.minY);
+      const padX = w < 540 ? 14 : 28;
+      const padTop = w < 540 ? 12 : 24;
+      const padBot = w >= DESKTOP_BP ? 62 : 16;
       const fitZoom = Math.max(
         0.42,
-        Math.min(1, (w - pad * 2) / boxW, (h - pad * 2) / boxH)
+        Math.min(1, (w - padX * 2) / boxW, (h - padTop - padBot) / boxH)
       );
       const cx = (bounds.minX + bounds.maxX) / 2;
       const cy = (bounds.minY + bounds.maxY) / 2;
+      const desiredScreenCy = padTop + (h - padTop - padBot) / 2;
       return clampCamera({
         zoom: fitZoom,
         panX: (simW / 2 - cx) * fitZoom,
-        panY: (simH / 2 - cy) * fitZoom,
+        panY: desiredScreenCy - h / 2 + (simH / 2 - cy) * fitZoom,
       });
     },
     [clampCamera, getNodesBounds]
-  );
-
-  const getDefaultFocusZoom = useCallback(
-    () => (sizeRef.current.w < 380 ? 0.76 : 0.82),
-    []
-  );
-
-  const computeFocusCamera = useCallback(
-    (entityId: string, overrideZoom?: number): CameraState => {
-      const { w, h } = sizeRef.current;
-      const { simW, simH } = getSimSize(w, h);
-      const node = nodesRef.current.find((n) => n.id === entityId) ?? nodesRef.current[0];
-      const focusZoom = overrideZoom ?? (w < 380 ? 0.76 : 0.82);
-      if (!node) return clampCamera({ zoom: focusZoom, panX: 0, panY: 0 });
-      return clampCamera({
-        zoom: focusZoom,
-        panX: (simW / 2 - node.x) * focusZoom,
-        panY: (simH / 2 - node.y) * focusZoom,
-      });
-    },
-    [clampCamera]
   );
 
   const getMinZoom = useCallback(
@@ -393,35 +465,35 @@ export function CaseGraphCanvas({
         : null);
     const ctx = canvasRef.current?.getContext('2d') ?? null;
     const activeLoc = localeRef.current;
-    const gapX = 14;
-    const gapY = 12;
 
-    // 1. Box-aware AABB separation prevents label overlap at all densities
+    // 1. Soft label & shape clearance prevents collisions across languages
     for (let i = 0; i < nodes.length; i++) {
       const a = nodes[i];
-      const gA = measureNodeBox(ctx, a, activeLoc, boxCacheRef.current);
+      const extA = measureNodeExtent(ctx, a, activeLoc, extentCacheRef.current);
       for (let j = i + 1; j < nodes.length; j++) {
         const b = nodes[j];
-        const gB = measureNodeBox(ctx, b, activeLoc, boxCacheRef.current);
+        const extB = measureNodeExtent(ctx, b, activeLoc, extentCacheRef.current);
         const dx = b.x - a.x;
         const dy = b.y - a.y;
-        const overlapX = gA.hw + gB.hw + gapX - Math.abs(dx);
-        const overlapY = gA.hh + gB.hh + gapY - Math.abs(dy);
+        const reqX = extA.labelHW + extB.labelHW + 6;
+        const reqY = extA.totalBottom + extB.totalTop + 6;
+        const overlapX = reqX - Math.abs(dx);
+        const overlapY = reqY - Math.abs(dy);
         if (overlapX > 0 && overlapY > 0) {
           const sx = dx === 0 ? 1 : Math.sign(dx);
           const sy = dy === 0 ? 1 : Math.sign(dy);
           let fx = 0;
           let fy = 0;
-          if (overlapX < overlapY * 1.35) {
-            fx = sx * Math.min(overlapX * 0.16, 2.2);
+          if (overlapX < overlapY * 1.25) {
+            fx = sx * Math.min(overlapX * 0.14, 1.8);
           } else {
-            fy = sy * Math.min(overlapY * 0.18, 2.2);
+            fy = sy * Math.min(overlapY * 0.16, 1.8);
           }
-          if (a.id !== dragged && a.id !== 'subject') {
+          if (a.id !== dragged) {
             a.vx -= fx * dt;
             a.vy -= fy * dt;
           }
-          if (b.id !== dragged && b.id !== 'subject') {
+          if (b.id !== dragged) {
             b.vx += fx * dt;
             b.vy += fy * dt;
           }
@@ -429,8 +501,8 @@ export function CaseGraphCanvas({
       }
     }
 
-    // 2. Semantic edge spring pull
-    const targetLen = Math.min(simW, simH) * 0.27;
+    // 2. Subtle semantic edge coupling
+    const targetLen = Math.min(simW, simH) * 0.25;
     for (const edge of GRAPH_EDGES) {
       const a = nodes.find((n) => n.id === edge.from);
       const b = nodes.find((n) => n.id === edge.to);
@@ -439,8 +511,8 @@ export function CaseGraphCanvas({
       const dy = b.y - a.y;
       const dist = Math.hypot(dx, dy) || 1;
       const stretch = dist - targetLen;
-      const fx = (dx / dist) * stretch * 0.008 * dt;
-      const fy = (dy / dist) * stretch * 0.008 * dt;
+      const fx = (dx / dist) * stretch * 0.004 * dt;
+      const fy = (dy / dist) * stretch * 0.004 * dt;
       if (a.id !== dragged && a.id !== 'subject') {
         a.vx += fx;
         a.vy += fy;
@@ -451,36 +523,37 @@ export function CaseGraphCanvas({
       }
     }
 
-    // 3. Soft home orbital anchor + damping + boundary clamp
+    // 3. Soft settling around user-repositionable restX/restY + smooth wall bounce
+    const safeBotMargin = simW >= DESKTOP_BP ? 74 : 32;
     for (const node of nodes) {
       if (node.id === dragged) continue;
-      const geom = measureNodeBox(ctx, node, activeLoc, boxCacheRef.current);
-      const hx = node.homeX * simW;
-      const hy = node.homeY * simH;
-      const anchorK = node.id === 'subject' ? 0.08 : 0.032;
-      node.vx += (hx - node.x) * anchorK * dt;
-      node.vy += (hy - node.y) * anchorK * dt;
-      node.vx *= Math.pow(0.86, dt);
-      node.vy *= Math.pow(0.86, dt);
+      const ext = measureNodeExtent(ctx, node, activeLoc, extentCacheRef.current);
+      node.vx += (node.restX - node.x) * 0.014 * dt;
+      node.vy += (node.restY - node.y) * 0.014 * dt;
+      node.vx *= Math.pow(0.87, dt);
+      node.vy *= Math.pow(0.87, dt);
       node.x += node.vx * dt;
       node.y += node.vy * dt;
 
-      const padX = geom.hw + geom.pad;
-      const padY = geom.hh + geom.pad;
+      const padX = ext.labelHW + 8;
+      const padTop = simW >= DESKTOP_BP ? Math.max(ext.totalTop + 8, 76) : ext.totalTop + 8;
+      const padBot = safeBotMargin;
       if (node.x < padX) {
         node.x = padX;
-        node.vx = Math.abs(node.vx) * 0.55;
+        node.vx = Math.abs(node.vx) * 0.5;
       } else if (node.x > simW - padX) {
         node.x = simW - padX;
-        node.vx = -Math.abs(node.vx) * 0.55;
+        node.vx = -Math.abs(node.vx) * 0.5;
       }
-      if (node.y < padY) {
-        node.y = padY;
-        node.vy = Math.abs(node.vy) * 0.55;
-      } else if (node.y > simH - padY) {
-        node.y = simH - padY;
-        node.vy = -Math.abs(node.vy) * 0.55;
+      if (node.y < padTop) {
+        node.y = padTop;
+        node.vy = Math.abs(node.vy) * 0.5;
+      } else if (node.y > simH - padBot) {
+        node.y = simH - padBot;
+        node.vy = -Math.abs(node.vy) * 0.5;
       }
+      node.restX = Math.max(padX, Math.min(simW - padX, node.restX));
+      node.restY = Math.max(padTop, Math.min(simH - padBot, node.restY));
     }
   }, []);
 
@@ -503,53 +576,21 @@ export function CaseGraphCanvas({
     }
 
     const isDark = themeRef.current === 'dark';
-    const cCanvas = isDark ? '#0f1419' : '#f2efe8';
-    const cPlate = isDark ? '#151c23' : '#faf8f4';
-    const cBand = isDark ? '#1b242d' : '#e8e3d8';
-    const cInk = isDark ? '#ece8df' : '#10151a';
-    const cInkSec = isDark ? '#cbd2d9' : '#2b343d';
-    const cInkMuted = isDark ? '#98a4b0' : '#495460';
-    const cGrid = isDark ? '#1b242e' : '#e2ddd1';
-    const cGridMajor = isDark ? '#25313e' : '#d2cab9';
-    const cMutedBorder = isDark ? '#556270' : '#8b949e';
-
-    const paletteByCategory: Record<
-      EntityCategory,
-      { stroke: string; ink: string; fillTint: string }
-    > = {
-      subject: {
-        stroke: isDark ? '#34c6ad' : '#0f6b5c',
-        ink: isDark ? '#5eead4' : '#0b5347',
-        fillTint: isDark ? '#142624' : '#eaf4f1',
-      },
-      commercial: {
-        stroke: isDark ? '#ff694d' : '#c83e26',
-        ink: isDark ? '#ff8e78' : '#9f2612',
-        fillTint: isDark ? '#261817' : '#fbefec',
-      },
-      project: {
-        stroke: isDark ? '#7fa6e8' : '#234f8c',
-        ink: isDark ? '#a3c2f5' : '#1c4073',
-        fillTint: isDark ? '#162030' : '#edf2fa',
-      },
-      education: {
-        stroke: isDark ? '#34c6ad' : '#0f6b5c',
-        ink: isDark ? '#5eead4' : '#0b5347',
-        fillTint: isDark ? '#142624' : '#eaf4f1',
-      },
-      dispatch: {
-        stroke: isDark ? '#e5b84b' : '#9a6500',
-        ink: isDark ? '#f0cc6e' : '#754c00',
-        fillTint: isDark ? '#262013' : '#f9f3e6',
-      },
-    };
+    const cHaloBg = isDark ? 'rgba(9, 13, 18, 0.90)' : 'rgba(241, 244, 248, 0.92)';
+    const cInk = isDark ? '#f0f4f8' : '#0d1520';
+    const cInkSec = isDark ? '#bcc7d4' : '#314052';
+    const cInkMuted = isDark ? '#919fb2' : '#4b5b6e';
+    const cAccent = isDark ? '#2dd4bf' : '#0d7466';
+    const cAccentInk = isDark ? '#5eead4' : '#08574c';
+    const cAccentSoft = isDark ? 'rgba(45, 212, 191, 0.16)' : 'rgba(13, 116, 102, 0.13)';
+    const cOrbit = isDark ? 'rgba(148, 163, 184, 0.08)' : 'rgba(15, 23, 42, 0.07)';
+    const cEdgeDim = isDark ? 'rgba(148, 163, 184, 0.20)' : 'rgba(15, 23, 42, 0.15)';
+    const cFillSolid = isDark ? '#10161f' : '#ffffff';
 
     ctx.save();
     ctx.scale(dpr, dpr);
-
-    // Drafting surface ground
-    ctx.fillStyle = cCanvas;
-    ctx.fillRect(0, 0, w, h);
+    // Clear transparent so AmbientLifeCanvas breathes cleanly beneath
+    ctx.clearRect(0, 0, w, h);
 
     const { zoom, panX, panY } = cameraRef.current;
     ctx.save();
@@ -557,43 +598,40 @@ export function CaseGraphCanvas({
     ctx.scale(zoom, zoom);
     ctx.translate(-simW / 2, -simH / 2);
 
-    // 1. Calibrated coordinate grid (drafting blueprint)
-    const minorStep = 36;
-    ctx.strokeStyle = cGrid;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let x = -simW * 0.5; x <= simW * 1.5; x += minorStep) {
-      ctx.moveTo(x, -simH * 0.5);
-      ctx.lineTo(x, simH * 1.5);
-    }
-    for (let y = -simH * 0.5; y <= simH * 1.5; y += minorStep) {
-      ctx.moveTo(-simW * 0.5, y);
-      ctx.lineTo(simW * 1.5, y);
-    }
-    ctx.stroke();
-
     const visible = visibleRef.current;
     const selected = selectedRef.current;
+    const open = inspectorOpenRef.current;
     const hovered = hoveredRef.current;
+    const kFocus = keyboardFocusRef.current;
     const activeLoc = localeRef.current;
     const nodes = nodesRef.current;
-    const focusId = hovered ?? selected;
+    const subjectNode = nodes.find((n) => n.id === 'subject');
+    const activeFocusId = kFocus ?? hovered ?? (open ? selected : null);
 
-    const measuredBoxes = nodes.map((n) => ({
+    // 1. Subtle harmonic orbital field centered on subject nucleus
+    if (subjectNode) {
+      const baseR = Math.min(simW, simH) * 0.23;
+      ctx.save();
+      ctx.strokeStyle = cOrbit;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 6]);
+      for (const mult of [1, 1.72]) {
+        ctx.beginPath();
+        ctx.arc(subjectNode.x, subjectNode.y, baseR * mult, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    const measured = nodes.map((n) => ({
       node: n,
-      geom: measureNodeBox(ctx, n, activeLoc, boxCacheRef.current),
+      ext: measureNodeExtent(ctx, n, activeLoc, extentCacheRef.current),
     }));
 
-    const pendingRelationLabels: Array<{
-      mx: number;
-      my: number;
-      txt: string;
-      tw: number;
-      stroke: string;
-      ink: string;
-    }> = [];
+    const pendingAnnotations: Array<{ x: number; y: number; txt: string; tw: number }> = [];
 
-    // 2. Semantic edges + traveling pulses
+    // 2. Curved Quadratic Bezier Edges + Traveling Signal Pulses
     for (let i = 0; i < GRAPH_EDGES.length; i++) {
       const edge = GRAPH_EDGES[i];
       const from = nodes.find((n) => n.id === edge.from);
@@ -601,213 +639,360 @@ export function CaseGraphCanvas({
       if (!from || !to) continue;
 
       const bothActive = visible.has(from.id) && visible.has(to.id);
-      const isFocusedEdge = edge.from === focusId || edge.to === focusId;
+      const isFocusedEdge = Boolean(
+        activeFocusId && (edge.from === activeFocusId || edge.to === activeFocusId)
+      );
 
       const dx = to.x - from.x;
       const dy = to.y - from.y;
       const dist = Math.hypot(dx, dy);
-      if (dist < 16) continue;
+      if (dist < 28) continue;
 
-      const gFrom = measureNodeBox(ctx, from, activeLoc, boxCacheRef.current);
-      const gTo = measureNodeBox(ctx, to, activeLoc, boxCacheRef.current);
-      const tStart = Math.min(
-        dx !== 0 ? (gFrom.hw + 3) / Math.abs(dx) : Infinity,
-        dy !== 0 ? (gFrom.hh + 3) / Math.abs(dy) : Infinity
-      );
-      const tEnd = Math.min(
-        dx !== 0 ? (gTo.hw + 8) / Math.abs(dx) : Infinity,
-        dy !== 0 ? (gTo.hh + 8) / Math.abs(dy) : Infinity
-      );
-      if (tStart + tEnd >= 0.96) continue;
+      const rFrom = getNodeRadius(from) + 5;
+      const rTo = getNodeRadius(to) + 5;
+      if (rFrom + rTo >= dist - 6) continue;
 
-      const x1 = from.x + dx * tStart;
-      const y1 = from.y + dy * tStart;
-      const x2 = to.x - dx * tEnd;
-      const y2 = to.y - dy * tEnd;
+      const nx = -dy / dist;
+      const ny = dx / dist;
+      const bend = (i % 2 === 0 ? 1 : -1) * Math.min(34, dist * 0.15);
+      const cpx = (from.x + to.x) / 2 + nx * bend;
+      const cpy = (from.y + to.y) / 2 + ny * bend;
 
-      const targetPalette = paletteByCategory[to.category];
-      const strokeColor = !bothActive
-        ? cMutedBorder
-        : isFocusedEdge
-          ? targetPalette.stroke
-          : cGridMajor;
+      const aStart = Math.atan2(cpy - from.y, cpx - from.x);
+      const aEnd = Math.atan2(cpy - to.y, cpx - to.x);
+      const x1 = from.x + Math.cos(aStart) * rFrom;
+      const y1 = from.y + Math.sin(aStart) * rFrom;
+      const x2 = to.x + Math.cos(aEnd) * rTo;
+      const y2 = to.y + Math.sin(aEnd) * rTo;
+
+      const isCareerEdge = CAREER_CHAIN_EDGES.has(edge.id);
+      const careerStroke = isDark ? 'rgba(45, 212, 191, 0.42)' : 'rgba(13, 116, 102, 0.38)';
+      const edgeStroke =
+        isFocusedEdge && bothActive
+          ? cAccent
+          : isCareerEdge && bothActive
+            ? careerStroke
+            : cEdgeDim;
 
       ctx.save();
-      ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = isFocusedEdge && bothActive ? 2.1 : bothActive ? 1.35 : 1;
       if (!bothActive) {
-        ctx.setLineDash([4, 4]);
+        ctx.globalAlpha = 0.25;
       }
+      ctx.strokeStyle = edgeStroke;
+      ctx.lineWidth = isFocusedEdge && bothActive ? 1.85 : isCareerEdge && bothActive ? 1.35 : 1.05;
       ctx.beginPath();
       ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
+      ctx.quadraticCurveTo(cpx, cpy, x2, y2);
       ctx.stroke();
-      ctx.setLineDash([]);
 
-      // Clean arrowhead on active edges
-      if (bothActive) {
-        const angle = Math.atan2(y2 - y1, x2 - x1);
-        const head = isFocusedEdge ? 8 : 6;
-        ctx.fillStyle = strokeColor;
+      // Chronological progression arrowheads along the career chain (Sanders -> Ambii)
+      if (isCareerEdge && bothActive) {
+        const tanAng = Math.atan2(y2 - cpy, x2 - cpx);
+        const headLen = isFocusedEdge ? 7.5 : 6.5;
+        ctx.fillStyle = edgeStroke;
         ctx.beginPath();
         ctx.moveTo(x2, y2);
         ctx.lineTo(
-          x2 - head * Math.cos(angle - Math.PI / 7),
-          y2 - head * Math.sin(angle - Math.PI / 7)
+          x2 - headLen * Math.cos(tanAng - Math.PI / 7),
+          y2 - headLen * Math.sin(tanAng - Math.PI / 7)
         );
         ctx.lineTo(
-          x2 - head * Math.cos(angle + Math.PI / 7),
-          y2 - head * Math.sin(angle + Math.PI / 7)
+          x2 - headLen * Math.cos(tanAng + Math.PI / 7),
+          y2 - headLen * Math.sin(tanAng + Math.PI / 7)
         );
         ctx.closePath();
         ctx.fill();
       }
 
-      // Moving data pulse along focused edges only
+      // Traveling directional particle along active focused arcs
       if (!prefersReduced && bothActive && isFocusedEdge) {
-        const speed = 0.5;
-        const tp = (pulseRef.current * speed + i * 0.23) % 1;
-        const px = x1 + (x2 - x1) * tp;
-        const py = y1 + (y2 - y1) * tp;
-        ctx.fillStyle = targetPalette.stroke;
+        const tp = (phaseRef.current * 0.48 + i * 0.21) % 1;
+        const [px, py] = quadBezierPoint(x1, y1, cpx, cpy, x2, y2, tp);
+        ctx.fillStyle = cAccent;
         ctx.beginPath();
-        ctx.arc(px, py, 3.2, 0, Math.PI * 2);
+        ctx.arc(px, py, 3, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // Collision-free focused edge relation pills at legible zoom
-      if (bothActive && isFocusedEdge && zoom >= 0.72) {
-        const segLen = Math.hypot(x2 - x1, y2 - y1);
+      // Frameless edge annotation ONLY when actively hovering/inspecting a specific node
+      if (
+        bothActive &&
+        isFocusedEdge &&
+        activeFocusId &&
+        activeFocusId !== 'subject' &&
+        zoom >= 0.68 &&
+        dist > 110
+      ) {
         const txt = edge.relation[activeLoc];
-        ctx.font = '500 8.5px "JetBrains Mono", monospace';
-        const tw = ctx.measureText(txt).width + 10;
-        if (segLen >= tw + 14) {
-          const mx = (x1 + x2) / 2;
-          const my = (y1 + y2) / 2;
-          const px1 = mx - tw / 2 - 5;
-          const px2 = mx + tw / 2 + 5;
-          const py1 = my - 11;
-          const py2 = my + 11;
+        ctx.font = '500 9px "JetBrains Mono", monospace';
+        const tw = ctx.measureText(txt).width + 8;
+        const [mx, my] = quadBezierPoint(x1, y1, cpx, cpy, x2, y2, 0.5);
+        const ax1 = mx - tw / 2;
+        const ax2 = mx + tw / 2;
+        const ay1 = my - 8;
+        const ay2 = my + 8;
 
-          const overlapsNode = measuredBoxes.some(({ node: n, geom: g }) =>
-            rectsIntersect(px1, py1, px2, py2, n.x - g.hw, n.y - g.hh, n.x + g.hw, n.y + g.hh)
-          );
-          const overlapsPill = pendingRelationLabels.some((p) =>
-            rectsIntersect(
-              px1,
-              py1,
-              px2,
-              py2,
-              p.mx - p.tw / 2 - 5,
-              p.my - 11,
-              p.mx + p.tw / 2 + 5,
-              p.my + 11
-            )
-          );
+        const hitsNode = measured.some(({ node: n, ext }) =>
+          rectsIntersect(
+            ax1,
+            ay1,
+            ax2,
+            ay2,
+            n.x - ext.labelHW,
+            n.y - ext.totalTop,
+            n.x + ext.labelHW,
+            n.y + ext.totalBottom
+          )
+        );
+        const hitsAnn = pendingAnnotations.some((p) =>
+          rectsIntersect(ax1, ay1, ax2, ay2, p.x - p.tw / 2, p.y - 8, p.x + p.tw / 2, p.y + 8)
+        );
 
-          if (!overlapsNode && !overlapsPill) {
-            pendingRelationLabels.push({
-              mx,
-              my,
-              txt,
-              tw,
-              stroke: targetPalette.stroke,
-              ink: targetPalette.ink,
-            });
-          }
+        if (!hitsNode && !hitsAnn) {
+          pendingAnnotations.push({ x: mx, y: my, txt, tw });
         }
       }
 
       ctx.restore();
     }
 
-    // 3. Draw entity plates (non-selected first, selected last so halo & text stay crisp)
-    const ordered = [...nodes].sort((a, b) =>
-      a.id === selected ? 1 : b.id === selected ? -1 : 0
-    );
+    // 3. Draw Mass- & Geometry-Differentiated Abstract Nodes + Frameless Labels
+    const ordered = [...nodes].sort((a, b) => {
+      const aHot = a.id === hovered || a.id === kFocus || (open && a.id === selected) ? 1 : 0;
+      const bHot = b.id === hovered || b.id === kFocus || (open && b.id === selected) ? 1 : 0;
+      return aHot - bHot;
+    });
+
+    const rot = prefersReduced ? 0 : phaseRef.current * 0.14;
 
     for (const node of ordered) {
-      const active = visible.has(node.id);
-      const isSelected = node.id === selected;
+      const isVisible = visible.has(node.id);
+      const isSelected = open && node.id === selected;
       const isHovered = node.id === hovered;
-      const geom = measureNodeBox(ctx, node, activeLoc, boxCacheRef.current);
-      const pal = paletteByCategory[node.category];
-
+      const isKFocus = node.id === kFocus;
+      const isHot = isSelected || isHovered || isKFocus;
+      const r = getNodeRadius(node);
       const label = node.shortLabel[activeLoc];
-      const measuredHW = geom.hw;
-
-      const x0 = node.x - measuredHW;
-      const y0 = node.y - geom.hh;
-      const bw = measuredHW * 2;
-      const bh = geom.hh * 2;
+      const cat: EntityCategory = node.category;
+      const isTier3 = node.weight === 3;
 
       ctx.save();
-      ctx.fillStyle = !active
-        ? cBand
-        : isSelected || node.category === 'subject'
-          ? pal.fillTint
-          : cPlate;
-      ctx.strokeStyle = !active ? cMutedBorder : pal.stroke;
-      ctx.lineWidth = isSelected ? 2.4 : node.category === 'subject' ? 2.2 : 1.5;
-
-      ctx.beginPath();
-      ctx.roundRect(x0, y0, bw, bh, 5);
-      ctx.fill();
-      ctx.stroke();
-
-      // Target corner reticles on selected or hovered node
-      if (isSelected || isHovered) {
-        const tick = 5;
-        const padR = 4;
-        ctx.strokeStyle = pal.stroke;
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        // top-left
-        ctx.moveTo(x0 - padR, y0 - padR + tick);
-        ctx.lineTo(x0 - padR, y0 - padR);
-        ctx.lineTo(x0 - padR + tick, y0 - padR);
-        // top-right
-        ctx.moveTo(x0 + bw + padR - tick, y0 - padR);
-        ctx.lineTo(x0 + bw + padR, y0 - padR);
-        ctx.lineTo(x0 + bw + padR, y0 - padR + tick);
-        // bottom-left
-        ctx.moveTo(x0 - padR, y0 + bh + padR - tick);
-        ctx.lineTo(x0 - padR, y0 + bh + padR);
-        ctx.lineTo(x0 - padR + tick, y0 + bh + padR);
-        // bottom-right
-        ctx.moveTo(x0 + bw + padR - tick, y0 + bh + padR);
-        ctx.lineTo(x0 + bw + padR, y0 + bh + padR);
-        ctx.lineTo(x0 + bw + padR, y0 + bh + padR - tick);
-        ctx.stroke();
+      if (!isVisible) {
+        ctx.globalAlpha = node.id === 'subject' ? 0.65 : 0.24;
       }
 
+      // Soft outer resonance ring on hovered/selected node
+      if (isHot) {
+        ctx.strokeStyle = cAccent;
+        ctx.lineWidth = isKFocus ? 2.4 : 1.5;
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, r + 6.5, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = cAccentSoft;
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, r + 6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Distinct abstract geometry per semantic role (zero box cards!)
+      if (cat === 'subject') {
+        // Gravitational central nucleus: outer harmonic ring + 4 ticks + solid verdigris core
+        ctx.strokeStyle = cAccent;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, r, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = isDark ? 'rgba(94, 234, 212, 0.55)' : 'rgba(13, 116, 102, 0.45)';
+        ctx.lineWidth = 1.25;
+        for (let k = 0; k < 4; k++) {
+          const ang = rot + (k * Math.PI) / 2;
+          ctx.beginPath();
+          ctx.moveTo(node.x + Math.cos(ang) * (r - 5), node.y + Math.sin(ang) * (r - 5));
+          ctx.lineTo(node.x + Math.cos(ang) * (r + 3), node.y + Math.sin(ang) * (r + 3));
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = cFillSolid;
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, r - 6, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = cAccent;
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, 8.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (cat === 'commercial') {
+        // Weighted solid verdigris orb + orbital ring
+        ctx.fillStyle = cFillSolid;
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = cAccent;
+        ctx.lineWidth = node.weight === 3 ? 2.2 : 1.6;
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, r, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = isSelected ? cAccentInk : cAccent;
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, Math.max(4.5, r * 0.42), 0, Math.PI * 2);
+        ctx.fill();
+
+        // Ambii 2024 Flagship: inner 3-arc carousel motif linking visually to VAT Sim
+        if (node.id === 'ambii-2024') {
+          ctx.strokeStyle = isDark ? '#5eead4' : '#08574c';
+          ctx.lineWidth = 1.4;
+          for (let k = 0; k < 3; k++) {
+            const a0 = rot * 1.5 + (k * Math.PI * 2) / 3;
+            ctx.beginPath();
+            ctx.arc(node.x, node.y, r - 5, a0, a0 + Math.PI * 0.42);
+            ctx.stroke();
+          }
+        }
+      } else if (cat === 'project') {
+        // Precision hexagon (smaller dashed outline for 2021 archive)
+        ctx.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const ang = -Math.PI / 2 + (k * Math.PI) / 3;
+          const vx = node.x + Math.cos(ang) * r;
+          const vy = node.y + Math.sin(ang) * r;
+          if (k === 0) ctx.moveTo(vx, vy);
+          else ctx.lineTo(vx, vy);
+        }
+        ctx.closePath();
+
+        ctx.fillStyle = cFillSolid;
+        ctx.fill();
+        ctx.strokeStyle = isHot ? cAccent : cInkSec;
+        ctx.lineWidth = node.weight === 3 ? 2.1 : 1.45;
+        if (node.id === 'proj-edziennik') {
+          ctx.setLineDash([3, 3]);
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        if (node.id === 'proj-gol') {
+          // Miniature 7-hex Game of Life glyph inside live node
+          const mr = 3.2;
+          const offsets: Array<[number, number]> = [
+            [0, 0],
+            [7.2, 0],
+            [-7.2, 0],
+            [3.6, -6.2],
+            [-3.6, -6.2],
+            [3.6, 6.2],
+            [-3.6, 6.2],
+          ];
+          offsets.forEach(([ox, oy], idx) => {
+            ctx.fillStyle = idx % 2 === 0 ? cAccent : cInkSec;
+            ctx.beginPath();
+            ctx.arc(node.x + ox, node.y + oy, mr, 0, Math.PI * 2);
+            ctx.fill();
+          });
+        } else if (node.id === 'proj-melodia') {
+          // Radial audio wave glyph
+          ctx.strokeStyle = cInkSec;
+          ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          ctx.arc(node.x, node.y, 4, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(node.x, node.y, 8.5, -0.7, 0.7);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = isHot ? cAccent : cInkMuted;
+          ctx.beginPath();
+          ctx.arc(node.x, node.y, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (cat === 'education') {
+        // Hollow double-contour architectural diamond
+        ctx.beginPath();
+        ctx.moveTo(node.x, node.y - r);
+        ctx.lineTo(node.x + r, node.y);
+        ctx.lineTo(node.x, node.y + r);
+        ctx.lineTo(node.x - r, node.y);
+        ctx.closePath();
+
+        ctx.fillStyle = cFillSolid;
+        ctx.fill();
+        ctx.strokeStyle = isHot ? cAccent : cInkMuted;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        const ir = r * 0.46;
+        ctx.beginPath();
+        ctx.moveTo(node.x, node.y - ir);
+        ctx.lineTo(node.x + ir, node.y);
+        ctx.lineTo(node.x, node.y + ir);
+        ctx.lineTo(node.x - ir, node.y);
+        ctx.closePath();
+        ctx.fillStyle = isHot ? cAccent : cInkSec;
+        ctx.fill();
+      } else {
+        // Dispatch / Contact beacon: center point + dual signal arcs
+        ctx.fillStyle = cFillSolid;
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = isHot ? cAccent : cInkMuted;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, r, -0.65, 0.65);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, r, Math.PI - 0.65, Math.PI + 0.65);
+        ctx.stroke();
+
+        ctx.fillStyle = isHot ? cAccent : cInkSec;
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Frameless floating label below shape with crisp halo stroke
+      ctx.font = isTier3
+        ? '700 12.5px "Bricolage Grotesque", sans-serif'
+        : '600 11px "Golos Text", sans-serif';
       ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
+      ctx.textBaseline = 'top';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 4.5;
+      ctx.strokeStyle = cHaloBg;
+      const labelY = node.y + r + 5;
+      ctx.strokeText(label, node.x, labelY);
+      ctx.fillStyle = isHot ? cAccentInk : node.weight === 1 && !isVisible ? cInkMuted : cInk;
+      ctx.fillText(label, node.x, labelY);
 
-      ctx.font = geom.mono;
-      ctx.fillStyle = !active ? cInkMuted : pal.ink;
-      ctx.fillText(node.code[activeLoc], node.x, node.y - 7.5);
-
-      ctx.font = geom.title;
-      ctx.fillStyle = !active ? cInkSec : cInk;
-      ctx.fillText(label, node.x, node.y + 8);
+      // Show period subtitle inline ONLY on focused/hovered/selected node
+      if (isHot && zoom >= 0.65) {
+        ctx.font = '500 9.5px "JetBrains Mono", monospace';
+        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = cHaloBg;
+        ctx.strokeText(node.period[activeLoc], node.x, labelY + 15);
+        ctx.fillStyle = cInkMuted;
+        ctx.fillText(node.period[activeLoc], node.x, labelY + 15);
+      }
 
       ctx.restore();
     }
 
-    // 4. Render non-overlapping focused edge relation pills in open space
-    for (const pill of pendingRelationLabels) {
+    // 4. Frameless active edge annotations in open space
+    for (const ann of pendingAnnotations) {
       ctx.save();
-      ctx.font = '500 8.5px "JetBrains Mono", monospace';
-      ctx.fillStyle = cPlate;
-      ctx.strokeStyle = pill.stroke;
-      ctx.lineWidth = 1;
-      ctx.fillRect(pill.mx - pill.tw / 2, pill.my - 7.5, pill.tw, 15);
-      ctx.strokeRect(pill.mx - pill.tw / 2, pill.my - 7.5, pill.tw, 15);
-      ctx.fillStyle = pill.ink;
+      ctx.font = '500 9px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(pill.txt, pill.mx, pill.my + 0.5);
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = cHaloBg;
+      ctx.strokeText(ann.txt, ann.x, ann.y);
+      ctx.fillStyle = cAccentInk;
+      ctx.fillText(ann.txt, ann.x, ann.y);
       ctx.restore();
     }
 
@@ -830,7 +1015,7 @@ export function CaseGraphCanvas({
     [clampCamera, drawCanvas, prefersReduced, syncZoomPct]
   );
 
-  // Keep canvas DPR & responsive equilibrium synchronized without wiping mobile pinch zoom
+  // ResizeObserver keeps DPR sharp and transitions cleanly between desktop and compact layouts
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -860,22 +1045,24 @@ export function CaseGraphCanvas({
 
       sizeRef.current = { w: rect.width, h: rect.height };
 
-      if (!initializedRef.current) {
+      const crossedDesktopThreshold =
+        prevClass !== null &&
+        ((prevClass === 'desktop' && nextClass !== 'desktop') ||
+          (prevClass !== 'desktop' && nextClass === 'desktop'));
+
+      if (!initializedRef.current || crossedDesktopThreshold) {
         for (const n of nodesRef.current) {
-          n.x = n.homeX * nextSimW;
-          n.y = n.homeY * nextSimH;
+          const [hx, hy] = getHomeCoords(n.id, nextSimW);
+          n.x = hx * nextSimW;
+          n.y = hy * nextSimH;
+          n.restX = n.x;
+          n.restY = n.y;
           n.vx = 0;
           n.vy = 0;
         }
         for (let i = 0; i < 45; i++) stepPhysics(1);
 
-        const initialCam =
-          nextClass === 'compact'
-            ? computeFocusCamera(selectedRef.current)
-            : nextClass === 'medium'
-              ? computeFitCamera(false)
-              : { zoom: 1, panX: 0, panY: 0 };
-
+        const initialCam = computeFitCamera(false);
         cameraTargetRef.current = null;
         panVelocityRef.current = { vx: 0, vy: 0 };
         userInteractedRef.current = false;
@@ -887,6 +1074,8 @@ export function CaseGraphCanvas({
         for (const n of nodesRef.current) {
           n.x = (n.x / oldSimW) * nextSimW;
           n.y = (n.y / oldSimH) * nextSimH;
+          n.restX = (n.restX / oldSimW) * nextSimW;
+          n.restY = (n.restY / oldSimH) * nextSimH;
         }
         for (let i = 0; i < 20; i++) stepPhysics(1);
 
@@ -897,12 +1086,7 @@ export function CaseGraphCanvas({
             (nextClass === 'compact' || nextClass === 'medium'));
 
         if (shouldResetCamera) {
-          const nextCam =
-            nextClass === 'compact'
-              ? computeFocusCamera(selectedRef.current)
-              : nextClass === 'medium'
-                ? computeFitCamera(false)
-                : { zoom: 1, panX: 0, panY: 0 };
+          const nextCam = computeFitCamera(false);
           cameraTargetRef.current = null;
           panVelocityRef.current = { vx: 0, vy: 0 };
           userInteractedRef.current = false;
@@ -922,26 +1106,19 @@ export function CaseGraphCanvas({
     const ro = new ResizeObserver(updateSize);
     ro.observe(canvas);
     return () => ro.disconnect();
-  }, [
-    clampCamera,
-    computeFitCamera,
-    computeFocusCamera,
-    drawCanvas,
-    stepPhysics,
-    syncZoomPct,
-  ]);
+  }, [clampCamera, computeFitCamera, drawCanvas, stepPhysics, syncZoomPct]);
 
-  // Clear text measurement cache once webfonts load so pills & boxes never misalign
+  // Clear extent measurement cache once fonts load
   useEffect(() => {
     let cancelled = false;
     const refreshAfterFonts = () => {
       if (cancelled) return;
-      boxCacheRef.current.clear();
+      extentCacheRef.current.clear();
       for (let i = 0; i < 12; i++) stepPhysics(1);
       if (initializedRef.current) {
         const cls = getViewportClass(sizeRef.current.w, sizeRef.current.h);
         if (
-          cls === 'medium' &&
+          cls !== 'desktop' &&
           !userInteractedRef.current &&
           dragStateRef.current.mode === 'none' &&
           touchStateRef.current.mode === 'none'
@@ -963,27 +1140,11 @@ export function CaseGraphCanvas({
     };
   }, [clampCamera, computeFitCamera, drawCanvas, stepPhysics, syncZoomPct]);
 
-  // Auto-center selected node smoothly on compact viewports while preserving manual zoom >= focusZoom
+  // Redraw immediately on theme/locale/filter/selection/focus updates
   useEffect(() => {
-    if (prevSelectedIdRef.current === selectedId) return;
-    prevSelectedIdRef.current = selectedId;
-    if (
-      sizeRef.current.w < COMPACT_BP &&
-      dragStateRef.current.mode === 'none' &&
-      touchStateRef.current.mode === 'none'
-    ) {
-      const targetZoom = Math.min(
-        MAX_ZOOM,
-        Math.max(cameraRef.current.zoom, getDefaultFocusZoom())
-      );
-      animateCameraTo(computeFocusCamera(selectedId, targetZoom));
-    }
-  }, [animateCameraTo, computeFocusCamera, getDefaultFocusZoom, selectedId]);
-
-  // Immediate redraw on data/theme/selection updates
-  useEffect(() => {
+    extentCacheRef.current.clear();
     drawCanvas();
-  }, [resolvedTheme, locale, visibleIds, selectedId, hoveredId, drawCanvas]);
+  }, [resolvedTheme, locale, visibleIds, selectedId, inspectorOpen, hoveredId, keyboardFocusId, drawCanvas]);
 
   // 60 FPS loop paused automatically offscreen and under reduced motion
   useEffect(() => {
@@ -1012,7 +1173,7 @@ export function CaseGraphCanvas({
       lastTs = now;
       if (inViewRef.current && document.visibilityState === 'visible') {
         const dtNorm = dtMs / 16.67;
-        pulseRef.current += dtMs / 1000;
+        phaseRef.current += dtMs / 1000;
         stepPhysics(dtNorm);
 
         const target = cameraTargetRef.current;
@@ -1066,35 +1227,27 @@ export function CaseGraphCanvas({
   const hitTestWorld = useCallback((wx: number, wy: number, touchSlop = 0) => {
     const ctx = canvasRef.current?.getContext('2d') ?? null;
     const nodes = nodesRef.current;
+    let best: SimNode | null = null;
+    let bestDistSq = Infinity;
     for (let i = nodes.length - 1; i >= 0; i--) {
       const n = nodes[i];
-      const g = measureNodeBox(ctx, n, localeRef.current, boxCacheRef.current);
-      if (wx >= n.x - g.hw && wx <= n.x + g.hw && wy >= n.y - g.hh && wy <= n.y + g.hh) {
-        return n;
-      }
-    }
-    if (touchSlop > 0) {
-      let best: SimNode | null = null;
-      let bestDistSq = Infinity;
-      for (let i = nodes.length - 1; i >= 0; i--) {
-        const n = nodes[i];
-        const g = measureNodeBox(ctx, n, localeRef.current, boxCacheRef.current);
-        if (
-          wx >= n.x - g.hw - touchSlop &&
-          wx <= n.x + g.hw + touchSlop &&
-          wy >= n.y - g.hh - touchSlop &&
-          wy <= n.y + g.hh + touchSlop
-        ) {
-          const d2 = (wx - n.x) * (wx - n.x) + (wy - n.y) * (wy - n.y);
-          if (d2 < bestDistSq) {
-            bestDistSq = d2;
-            best = n;
-          }
+      const ext = measureNodeExtent(ctx, n, localeRef.current, extentCacheRef.current);
+      const hitR = ext.r + 8 + touchSlop;
+      const inShape = Math.hypot(wx - n.x, wy - n.y) <= hitR;
+      const inLabel =
+        wx >= n.x - ext.labelHW - touchSlop * 0.5 &&
+        wx <= n.x + ext.labelHW + touchSlop * 0.5 &&
+        wy >= n.y &&
+        wy <= n.y + ext.totalBottom + touchSlop * 0.5;
+      if (inShape || inLabel) {
+        const d2 = (wx - n.x) * (wx - n.x) + (wy - n.y) * (wy - n.y);
+        if (d2 < bestDistSq) {
+          bestDistSq = d2;
+          best = n;
         }
       }
-      return best;
     }
-    return null;
+    return best;
   }, []);
 
   const getLocalPoint = useCallback((clientX: number, clientY: number) => {
@@ -1108,6 +1261,7 @@ export function CaseGraphCanvas({
       cameraTargetRef.current = null;
       panVelocityRef.current = { vx: 0, vy: 0 };
       userInteractedRef.current = true;
+      onInteractRef.current();
       const minZoom = getMinZoom();
       const cur = cameraRef.current;
       const nextZoom = Math.max(minZoom, Math.min(MAX_ZOOM, Number((cur.zoom + delta).toFixed(2))));
@@ -1131,7 +1285,7 @@ export function CaseGraphCanvas({
     [clampCamera, drawCanvas, getMinZoom, syncZoomPct, zoomAnchoredAt]
   );
 
-  // Native non-passive touch, Safari gesture & wheel listeners for true 1:1 Google-Maps pinch-zoom
+  // Native non-passive touch, Safari gesture & Ctrl/scroll-wheel listeners for Google-Maps pinch-zoom
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -1139,15 +1293,12 @@ export function CaseGraphCanvas({
     const triggerDoubleTapZoom = (sx: number, sy: number) => {
       lastTapRef.current = null;
       userInteractedRef.current = true;
+      onInteractRef.current();
       panVelocityRef.current = { vx: 0, vy: 0 };
       const cur = cameraRef.current;
       if (cur.zoom >= 1.45) {
         userInteractedRef.current = false;
-        const resetCam =
-          sizeRef.current.w < COMPACT_BP
-            ? computeFocusCamera(selectedRef.current, getDefaultFocusZoom())
-            : computeFitCamera(false);
-        animateCameraTo(resetCam);
+        animateCameraTo(computeFitCamera(false));
       } else {
         const targetZoom = Math.min(2.2, Math.max(1.5, cur.zoom * 1.6));
         animateCameraTo(zoomAnchoredAt(targetZoom, sx, sy));
@@ -1158,6 +1309,7 @@ export function CaseGraphCanvas({
       e.preventDefault();
       cameraTargetRef.current = null;
       panVelocityRef.current = { vx: 0, vy: 0 };
+      onInteractRef.current();
       const ts = touchStateRef.current;
       const now = performance.now();
 
@@ -1296,8 +1448,6 @@ export function CaseGraphCanvas({
               return;
             }
             ts.moved = true;
-            prevSelectedIdRef.current = ts.nodeId;
-            onSelectEntityRef.current(ts.nodeId);
           }
 
           const node = nodesRef.current.find((n) => n.id === ts.nodeId);
@@ -1305,7 +1455,7 @@ export function CaseGraphCanvas({
           const { w, h } = sizeRef.current;
           const { simW, simH } = getSimSize(w, h);
           const ctx = canvasRef.current?.getContext('2d') ?? null;
-          const geom = measureNodeBox(ctx, node, localeRef.current, boxCacheRef.current);
+          const ext = measureNodeExtent(ctx, node, localeRef.current, extentCacheRef.current);
           const { x: wx, y: wy } = screenToWorld(sx, sy);
 
           ts.vx = (((sx - ts.lastX) / cameraRef.current.zoom) / dt) * 16.67;
@@ -1314,8 +1464,10 @@ export function CaseGraphCanvas({
           ts.lastY = sy;
           ts.lastTime = now;
 
-          node.x = Math.max(geom.hw + 8, Math.min(simW - geom.hw - 8, wx - ts.offsetX));
-          node.y = Math.max(geom.hh + 8, Math.min(simH - geom.hh - 8, wy - ts.offsetY));
+          node.x = Math.max(ext.labelHW + 8, Math.min(simW - ext.labelHW - 8, wx - ts.offsetX));
+          node.y = Math.max(ext.totalTop + 8, Math.min(simH - 34, wy - ts.offsetY));
+          node.restX = node.x;
+          node.restY = node.y;
           node.vx = 0;
           node.vy = 0;
           drawCanvas();
@@ -1337,7 +1489,6 @@ export function CaseGraphCanvas({
           return;
         }
         if (e.touches.length === 1) {
-          // Seamless 2->1 finger pan handoff
           const { sx, sy } = getLocalPoint(e.touches[0].clientX, e.touches[0].clientY);
           ts.mode = 'pan';
           ts.nodeId = null;
@@ -1352,7 +1503,6 @@ export function CaseGraphCanvas({
           return;
         }
 
-        // All fingers lifted after pinch
         ts.mode = 'none';
         ts.nodeId = null;
         const minZ = getMinZoom();
@@ -1372,8 +1522,10 @@ export function CaseGraphCanvas({
         if (ts.mode === 'node' && ts.nodeId) {
           const node = nodesRef.current.find((n) => n.id === ts.nodeId);
           if (ts.moved && node) {
-            node.vx = Math.max(-24, Math.min(24, ts.vx * 1.15));
-            node.vy = Math.max(-24, Math.min(24, ts.vy * 1.15));
+            node.restX = node.x;
+            node.restY = node.y;
+            node.vx = Math.max(-20, Math.min(20, ts.vx));
+            node.vy = Math.max(-20, Math.min(20, ts.vy));
           } else if (!ts.becamePinch) {
             const prevTap = lastTapRef.current;
             if (
@@ -1384,15 +1536,7 @@ export function CaseGraphCanvas({
               triggerDoubleTapZoom(ts.startX, ts.startY);
             } else {
               lastTapRef.current = { time: now, sx: ts.startX, sy: ts.startY };
-              prevSelectedIdRef.current = ts.nodeId;
               onSelectEntityRef.current(ts.nodeId);
-              if (sizeRef.current.w < COMPACT_BP) {
-                const targetZoom = Math.min(
-                  MAX_ZOOM,
-                  Math.max(cameraRef.current.zoom, getDefaultFocusZoom())
-                );
-                animateCameraTo(computeFocusCamera(ts.nodeId, targetZoom));
-              }
             }
           }
         } else if (ts.mode === 'pan') {
@@ -1406,6 +1550,7 @@ export function CaseGraphCanvas({
               triggerDoubleTapZoom(ts.startX, ts.startY);
             } else {
               lastTapRef.current = { time: now, sx: ts.startX, sy: ts.startY };
+              if (inspectorOpenRef.current) onDismissInspectorRef.current();
             }
           } else if (ts.moved && !prefersReduced && Math.hypot(ts.vx, ts.vy) > 3.5) {
             panVelocityRef.current = {
@@ -1465,9 +1610,7 @@ export function CaseGraphCanvas({
     animateCameraTo,
     clampCamera,
     computeFitCamera,
-    computeFocusCamera,
     drawCanvas,
-    getDefaultFocusZoom,
     getLocalPoint,
     getMinZoom,
     hitTestWorld,
@@ -1480,16 +1623,26 @@ export function CaseGraphCanvas({
   const scatterNodes = () => {
     const { w, h } = sizeRef.current;
     const { simW, simH } = getSimSize(w, h);
+    onInteract();
+    const minX = simW >= DESKTOP_BP ? simW * 0.34 : 60;
+    const maxX = simW - 64;
+    const minY = 56;
+    const maxY = simH - 56;
+
     for (const node of nodesRef.current) {
       if (node.id === 'subject') continue;
+      node.restX = minX + Math.random() * (maxX - minX);
+      node.restY = minY + Math.random() * (maxY - minY);
       const angle = Math.random() * Math.PI * 2;
-      const speed = 8 + Math.random() * 8;
+      const speed = 7 + Math.random() * 6;
       node.vx = Math.cos(angle) * speed;
       node.vy = Math.sin(angle) * speed;
-      node.x = Math.max(70, Math.min(simW - 70, node.x + node.vx * 3));
-      node.y = Math.max(40, Math.min(simH - 40, node.y + node.vy * 3));
     }
     if (prefersReduced) {
+      for (const node of nodesRef.current) {
+        node.x = node.restX;
+        node.y = node.restY;
+      }
       for (let i = 0; i < 45; i++) stepPhysics(1);
     }
     drawCanvas();
@@ -1498,32 +1651,36 @@ export function CaseGraphCanvas({
   const resetCamera = () => {
     panVelocityRef.current = { vx: 0, vy: 0 };
     userInteractedRef.current = false;
-    const fitCam = computeFitCamera(true);
-    if (
-      sizeRef.current.w < COMPACT_BP &&
-      Math.abs(cameraRef.current.zoom - fitCam.zoom) < 0.04
-    ) {
-      animateCameraTo(computeFocusCamera(selectedRef.current, getDefaultFocusZoom()));
-      return;
+    const { w, h } = sizeRef.current;
+    const { simW, simH } = getSimSize(w, h);
+    for (const n of nodesRef.current) {
+      const [hx, hy] = getHomeCoords(n.id, simW);
+      n.restX = hx * simW;
+      n.restY = hy * simH;
+      if (prefersReduced) {
+        n.x = n.restX;
+        n.y = n.restY;
+      }
     }
-    animateCameraTo(fitCam);
+    if (prefersReduced) {
+      for (let i = 0; i < 40; i++) stepPhysics(1);
+    }
+    animateCameraTo(computeFitCamera(false));
   };
 
-  // Non-touch PointerEvents (mouse/pen) keep desktop drag, hover & pan unchanged
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (e.pointerType === 'touch') return;
     cameraTargetRef.current = null;
     panVelocityRef.current = { vx: 0, vy: 0 };
+    onInteract();
     const { sx, sy } = getLocalPoint(e.clientX, e.clientY);
     e.currentTarget.setPointerCapture(e.pointerId);
 
     const { x: wx, y: wy } = screenToWorld(sx, sy);
-    const hit = hitTestWorld(wx, wy, 2 / cameraRef.current.zoom);
+    const hit = hitTestWorld(wx, wy, 4 / cameraRef.current.zoom);
     const now = performance.now();
 
     if (hit) {
-      prevSelectedIdRef.current = hit.id;
-      onSelectEntity(hit.id);
       setDraggingId(hit.id);
       dragStateRef.current = {
         mode: 'node',
@@ -1574,13 +1731,16 @@ export function CaseGraphCanvas({
     const dt = Math.max(4, now - d.lastTime);
 
     if (d.mode === 'pan') {
+      if (!d.moved && Math.hypot(sx - d.startScreenX, sy - d.startScreenY) < 4) {
+        return;
+      }
+      d.moved = true;
       userInteractedRef.current = true;
       cameraRef.current = clampCamera({
         zoom: cameraRef.current.zoom,
         panX: cameraRef.current.panX + (sx - d.lastScreenX),
         panY: cameraRef.current.panY + (sy - d.lastScreenY),
       });
-      d.moved = true;
       d.lastScreenX = sx;
       d.lastScreenY = sy;
       d.lastTime = now;
@@ -1589,7 +1749,7 @@ export function CaseGraphCanvas({
     }
 
     if (d.mode === 'node' && d.nodeId) {
-      if (!d.moved && Math.hypot(sx - d.startScreenX, sy - d.startScreenY) < 2) {
+      if (!d.moved && Math.hypot(sx - d.startScreenX, sy - d.startScreenY) < 4) {
         return;
       }
       d.moved = true;
@@ -1599,7 +1759,7 @@ export function CaseGraphCanvas({
       const { w, h } = sizeRef.current;
       const { simW, simH } = getSimSize(w, h);
       const ctx = canvasRef.current?.getContext('2d') ?? null;
-      const geom = measureNodeBox(ctx, node, localeRef.current, boxCacheRef.current);
+      const ext = measureNodeExtent(ctx, node, localeRef.current, extentCacheRef.current);
       const { x: wx, y: wy } = screenToWorld(sx, sy);
 
       d.vx = (((sx - d.lastScreenX) / cameraRef.current.zoom) / dt) * 16.67;
@@ -1608,8 +1768,10 @@ export function CaseGraphCanvas({
       d.lastScreenY = sy;
       d.lastTime = now;
 
-      node.x = Math.max(geom.hw + 8, Math.min(simW - geom.hw - 8, wx - d.offsetX));
-      node.y = Math.max(geom.hh + 8, Math.min(simH - geom.hh - 8, wy - d.offsetY));
+      node.x = Math.max(ext.labelHW + 8, Math.min(simW - ext.labelHW - 8, wx - d.offsetX));
+      node.y = Math.max(ext.totalTop + 8, Math.min(simH - 34, wy - d.offsetY));
+      node.restX = node.x;
+      node.restY = node.y;
       node.vx = 0;
       node.vy = 0;
       drawCanvas();
@@ -1623,15 +1785,15 @@ export function CaseGraphCanvas({
     if (d.mode === 'node' && d.nodeId) {
       const node = nodesRef.current.find((n) => n.id === d.nodeId);
       if (d.moved && node) {
-        node.vx = Math.max(-24, Math.min(24, d.vx * 1.15));
-        node.vy = Math.max(-24, Math.min(24, d.vy * 1.15));
-      } else if (!d.moved && sizeRef.current.w < COMPACT_BP) {
-        const targetZoom = Math.min(
-          MAX_ZOOM,
-          Math.max(cameraRef.current.zoom, getDefaultFocusZoom())
-        );
-        animateCameraTo(computeFocusCamera(d.nodeId, targetZoom));
+        node.restX = node.x;
+        node.restY = node.y;
+        node.vx = Math.max(-20, Math.min(20, d.vx));
+        node.vy = Math.max(-20, Math.min(20, d.vy));
+      } else if (!d.moved) {
+        onSelectEntity(d.nodeId);
       }
+    } else if (d.mode === 'pan' && !d.moved && inspectorOpenRef.current) {
+      onDismissInspector();
     }
 
     d.mode = 'none';
@@ -1641,11 +1803,63 @@ export function CaseGraphCanvas({
     if (prefersReduced) drawCanvas();
   };
 
+  const accessibleNodes = useMemo(
+    () => GRAPH_ENTITIES.filter((e) => visibleIds.has(e.id)),
+    [visibleIds]
+  );
+
+  const handleListboxFocus = () => {
+    if (accessibleNodes.length === 0) return;
+    const currentVisible = accessibleNodes.find((e) => e.id === selectedId);
+    setKeyboardFocusId(currentVisible ? currentVisible.id : accessibleNodes[0].id);
+  };
+
+  const handleListboxKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (accessibleNodes.length === 0) return;
+    const curId = keyboardFocusId ?? accessibleNodes[0].id;
+    const curIdx = Math.max(
+      0,
+      accessibleNodes.findIndex((item) => item.id === curId)
+    );
+    let nextIdx = -1;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      nextIdx = (curIdx + 1) % accessibleNodes.length;
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      nextIdx = (curIdx - 1 + accessibleNodes.length) % accessibleNodes.length;
+    } else if (e.key === 'Home') {
+      nextIdx = 0;
+    } else if (e.key === 'End') {
+      nextIdx = accessibleNodes.length - 1;
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onSelectEntity(curId);
+      return;
+    }
+    if (nextIdx >= 0) {
+      e.preventDefault();
+      const target = accessibleNodes[nextIdx];
+      if (target) setKeyboardFocusId(target.id);
+    }
+  };
+
   const canvasClass = draggingId || panning
     ? 'case-canvas is-grabbing'
     : hoveredId
       ? 'case-canvas is-hovering'
       : 'case-canvas';
+
+  const focusedKeyboardEntity = keyboardFocusId
+    ? GRAPH_ENTITIES.find((e) => e.id === keyboardFocusId) ?? null
+    : null;
+
+  const lensOrder: CategoryLens[] = ['all', 'commercial', 'project', 'education'];
+  const visibleRecordCount = useMemo(
+    () =>
+      GRAPH_ENTITIES.filter(
+        (e) => e.id !== 'subject' && e.id !== 'contact-node' && visibleIds.has(e.id)
+      ).length,
+    [visibleIds]
+  );
 
   return (
     <div className="case-stage-wrap">
@@ -1663,6 +1877,66 @@ export function CaseGraphCanvas({
         }}
       />
 
+      {/* Composite ARIA listbox gives single-Tab entry + Arrow traversal + canvas ring */}
+      <div
+        className="graph-k11y-listbox"
+        role="listbox"
+        tabIndex={0}
+        aria-label={copy.graphHud.keyboardHint}
+        aria-activedescendant={keyboardFocusId ? `k11y-opt-${keyboardFocusId}` : undefined}
+        onFocus={handleListboxFocus}
+        onBlur={() => setKeyboardFocusId(null)}
+        onKeyDown={handleListboxKeyDown}
+      >
+        <span className="graph-k11y-trigger-label">
+          {focusedKeyboardEntity
+            ? `${focusedKeyboardEntity.shortLabel[locale]} · ${focusedKeyboardEntity.code[locale]} · ${locale === 'en' ? 'Enter to open' : 'Enter — otwórz'}`
+            : copy.graphHud.keyboardHint}
+        </span>
+        {accessibleNodes.map((ent) => (
+          <div
+            key={ent.id}
+            id={`k11y-opt-${ent.id}`}
+            role="option"
+            aria-selected={ent.id === (keyboardFocusId ?? selectedId)}
+            className="sr-only"
+          >
+            {ent.shortLabel[locale]} ({ent.code[locale]}, {ent.period[locale]})
+          </div>
+        ))}
+      </div>
+
+      {/* Compact Floating Bottom-Left Lens Bar + Geometric Legend */}
+      <div className="graph-lens-dock">
+        <div className="lens-pills" role="group" aria-label={copy.lenses.ariaLabel}>
+          {lensOrder.map((lensKey) => {
+            const active = category === lensKey;
+            const count = countCategoryRecords(lensKey);
+            return (
+              <button
+                key={lensKey}
+                type="button"
+                className="lens-pill"
+                aria-pressed={active}
+                onClick={() => {
+                  onInteract();
+                  onChangeCategory(lensKey);
+                }}
+              >
+                <span className={`lens-shape lens-shape-${lensKey}`} aria-hidden="true" />
+                <span>{copy.lenses.categories[lensKey]}</span>
+                <span className="lens-count mono tabular">{count}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="sr-only" role="status" aria-live="polite">
+          {copy.lenses.announcedPrefix} {visibleRecordCount}
+        </div>
+      </div>
+
+      {/* Compact Floating Bottom-Right Viewport HUD */}
       <div className="graph-hud-controls">
         <button type="button" className="hud-btn" onClick={scatterNodes}>
           <ScatterIcon size={13} />

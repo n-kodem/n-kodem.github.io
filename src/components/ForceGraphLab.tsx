@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import type { Locale } from '../data/graphModel';
+import type { Locale, WorkbenchCopy } from '../data/graphModel';
 import type { ResolvedTheme } from '../hooks/useTheme';
 import { ScatterIcon } from './Icons';
 
@@ -12,6 +12,7 @@ interface EntityDef {
   name: string;
   role: Record<Locale, string>;
   turnoverPln: string;
+  shortAmt: string;
   inCycle: boolean;
   homeX: number;
   homeY: number;
@@ -23,6 +24,7 @@ interface FlowEdge {
   to: string;
   invoiceRef: string;
   amountPln: string;
+  shortPln: string;
   vatPln: string;
   flaggedCycle: boolean;
 }
@@ -32,6 +34,8 @@ interface SimNode extends EntityDef {
   y: number;
   vx: number;
   vy: number;
+  restX: number;
+  restY: number;
 }
 
 const ENTITIES: EntityDef[] = [
@@ -41,9 +45,10 @@ const ENTITIES: EntityDef[] = [
     name: 'Baltic Supply Sp. z o.o.',
     role: { en: 'Origin Supplier', pl: 'Dostawca pierwotny' },
     turnoverPln: '420k PLN',
+    shortAmt: '420k',
     inCycle: true,
-    homeX: 0.25,
-    homeY: 0.28,
+    homeX: 0.3,
+    homeY: 0.31,
   },
   {
     id: 'B',
@@ -51,9 +56,10 @@ const ENTITIES: EntityDef[] = [
     name: 'Vistula Broker S.A.',
     role: { en: 'Missing Trader / Broker', pl: 'Pośrednik karuzelowy' },
     turnoverPln: '418.5k PLN',
+    shortAmt: '418.5k',
     inCycle: true,
-    homeX: 0.72,
-    homeY: 0.27,
+    homeX: 0.69,
+    homeY: 0.3,
   },
   {
     id: 'C',
@@ -61,9 +67,10 @@ const ENTITIES: EntityDef[] = [
     name: 'Pomorze Buffer Sp. k.',
     role: { en: 'Circular Buffer', pl: 'Bufor zwrotny' },
     turnoverPln: '416.9k PLN',
+    shortAmt: '416.9k',
     inCycle: true,
-    homeX: 0.48,
-    homeY: 0.72,
+    homeX: 0.5,
+    homeY: 0.7,
   },
   {
     id: 'D',
@@ -71,9 +78,10 @@ const ENTITIES: EntityDef[] = [
     name: 'Gdynia Cargo Depot',
     role: { en: 'Logistics', pl: 'Logistyka' },
     turnoverPln: '84.2k PLN',
+    shortAmt: '84.2k',
     inCycle: false,
-    homeX: 0.85,
-    homeY: 0.73,
+    homeX: 0.84,
+    homeY: 0.66,
   },
   {
     id: 'E',
@@ -81,9 +89,10 @@ const ENTITIES: EntityDef[] = [
     name: 'Sopot Retail Group',
     role: { en: 'End Merchant', pl: 'Odbiorca końcowy' },
     turnoverPln: '79.4k PLN',
+    shortAmt: '79.4k',
     inCycle: false,
-    homeX: 0.14,
-    homeY: 0.75,
+    homeX: 0.16,
+    homeY: 0.67,
   },
   {
     id: 'F',
@@ -91,9 +100,10 @@ const ENTITIES: EntityDef[] = [
     name: 'Nordic Forwarding',
     role: { en: 'Secondary Hub', pl: 'Węzeł pośredni' },
     turnoverPln: '112.0k PLN',
+    shortAmt: '112k',
     inCycle: false,
-    homeX: 0.49,
-    homeY: 0.16,
+    homeX: 0.5,
+    homeY: 0.17,
   },
 ];
 
@@ -104,6 +114,7 @@ const EDGES: FlowEdge[] = [
     to: 'B',
     invoiceRef: 'FV/2025/091',
     amountPln: '420,000',
+    shortPln: '420k',
     vatPln: '96,600',
     flaggedCycle: true,
   },
@@ -113,6 +124,7 @@ const EDGES: FlowEdge[] = [
     to: 'C',
     invoiceRef: 'FV/2025/094',
     amountPln: '418,500',
+    shortPln: '418.5k',
     vatPln: '96,255',
     flaggedCycle: true,
   },
@@ -122,6 +134,7 @@ const EDGES: FlowEdge[] = [
     to: 'A',
     invoiceRef: 'FV/2025/098',
     amountPln: '416,900',
+    shortPln: '416.9k',
     vatPln: '95,887',
     flaggedCycle: true,
   },
@@ -131,6 +144,7 @@ const EDGES: FlowEdge[] = [
     to: 'D',
     invoiceRef: 'FV/2025/102',
     amountPln: '84,200',
+    shortPln: '84.2k',
     vatPln: '19,366',
     flaggedCycle: false,
   },
@@ -140,6 +154,7 @@ const EDGES: FlowEdge[] = [
     to: 'E',
     invoiceRef: 'FV/2025/105',
     amountPln: '79,400',
+    shortPln: '79.4k',
     vatPln: '18,262',
     flaggedCycle: false,
   },
@@ -149,6 +164,7 @@ const EDGES: FlowEdge[] = [
     to: 'B',
     invoiceRef: 'FV/2025/109',
     amountPln: '112,000',
+    shortPln: '112k',
     vatPln: '25,760',
     flaggedCycle: false,
   },
@@ -175,39 +191,54 @@ async def detect_vat_cycles(entity_id: str, min_hops: int = 3): ...`;
 const MIN_ZOOM = 0.75;
 const MAX_ZOOM = 2.4;
 
-function getNodeMetrics(w: number) {
-  if (w < 460) {
-    return {
-      hw: 40,
-      hh: 17,
-      minDist: 88,
-      pad: 6,
-      monoFont: '500 8px "JetBrains Mono", monospace',
-      valFont: '600 9px "Golos Text", sans-serif',
-      tagFont: '500 8px "JetBrains Mono", monospace',
-      dyTop: 6,
-      dyBot: 6,
-    };
-  }
+function getHubMetrics(w: number) {
+  const isCompact = w < 520;
   return {
-    hw: 54,
-    hh: 21,
-    minDist: 138,
-    pad: 10,
-    monoFont: '500 9.5px "JetBrains Mono", monospace',
-    valFont: '600 10.5px "Golos Text", sans-serif',
-    tagFont: '500 9.5px "JetBrains Mono", monospace',
-    dyTop: 7,
-    dyBot: 8,
+    rCycle: isCompact ? 26 : 34,
+    rNormal: isCompact ? 18 : 23,
+    minDist: isCompact ? 86 : 138,
+    pad: isCompact ? 22 : 34,
+    codeFont: isCompact
+      ? '700 10px "JetBrains Mono", monospace'
+      : '700 11.5px "JetBrains Mono", monospace',
+    valFont: isCompact
+      ? '600 9.5px "Golos Text", sans-serif'
+      : '600 11px "Golos Text", sans-serif',
+    tagFont: isCompact
+      ? '500 9px "JetBrains Mono", monospace'
+      : '500 10px "JetBrains Mono", monospace',
   };
+}
+
+function quadBezierPoint(
+  x1: number,
+  y1: number,
+  cpx: number,
+  cpy: number,
+  x2: number,
+  y2: number,
+  t: number
+): [number, number] {
+  const inv = 1 - t;
+  return [
+    inv * inv * x1 + 2 * inv * t * cpx + t * t * x2,
+    inv * inv * y1 + 2 * inv * t * cpy + t * t * y2,
+  ];
 }
 
 interface ForceGraphLabProps {
   locale: Locale;
   resolvedTheme: ResolvedTheme;
+  copy: WorkbenchCopy;
+  onOpenContext?: () => void;
 }
 
-export function ForceGraphLab({ locale, resolvedTheme }: ForceGraphLabProps) {
+export function ForceGraphLab({
+  locale,
+  resolvedTheme,
+  copy,
+  onOpenContext,
+}: ForceGraphLabProps) {
   const [tab, setTab] = useState<LabTab>('graph');
   const [selectedId, setSelectedId] = useState<string>('B');
   const [isolateLoop, setIsolateLoop] = useState<boolean>(true);
@@ -215,7 +246,7 @@ export function ForceGraphLab({ locale, resolvedTheme }: ForceGraphLabProps) {
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const sizeRef = useRef<{ w: number; h: number }>({ w: 640, h: 310 });
+  const sizeRef = useRef<{ w: number; h: number }>({ w: 960, h: 620 });
   const cameraRef = useRef<{ zoom: number; panX: number; panY: number }>({
     zoom: 1,
     panX: 0,
@@ -228,12 +259,15 @@ export function ForceGraphLab({ locale, resolvedTheme }: ForceGraphLabProps) {
   const nodesRef = useRef<SimNode[]>(
     ENTITIES.map((e) => ({
       ...e,
-      x: e.homeX * 640,
-      y: e.homeY * 310,
+      x: e.homeX * 960,
+      y: e.homeY * 620,
+      restX: e.homeX * 960,
+      restY: e.homeY * 620,
       vx: 0,
       vy: 0,
     }))
   );
+
   const dragRef = useRef<{
     id: string | null;
     offsetX: number;
@@ -366,13 +400,13 @@ export function ForceGraphLab({ locale, resolvedTheme }: ForceGraphLabProps) {
 
   const stepPhysics = useCallback((dt: number) => {
     const { w, h } = sizeRef.current;
-    const m = getNodeMetrics(w);
+    const m = getHubMetrics(w);
     const nodes = nodesRef.current;
     const dragged =
       (dragRef.current.moved ? dragRef.current.id : null) ??
       (touchRef.current.mode === 'node' && touchRef.current.moved ? touchRef.current.nodeId : null);
 
-    // 1. Repulsion between nodes
+    // 1. Repulsion between weighted hubs
     for (let i = 0; i < nodes.length; i++) {
       for (let j = i + 1; j < nodes.length; j++) {
         const a = nodes[i];
@@ -382,7 +416,7 @@ export function ForceGraphLab({ locale, resolvedTheme }: ForceGraphLabProps) {
         const distSq = dx * dx + dy * dy + 64;
         const dist = Math.sqrt(distSq);
         if (dist < m.minDist) {
-          const force = ((m.minDist - dist) / m.minDist) * 1.65;
+          const force = ((m.minDist - dist) / m.minDist) * 1.5;
           const fx = (dx / dist) * force;
           const fy = (dy / dist) * force;
           if (a.id !== dragged) {
@@ -397,8 +431,8 @@ export function ForceGraphLab({ locale, resolvedTheme }: ForceGraphLabProps) {
       }
     }
 
-    // 2. Hooke springs along directed edges
-    const restLen = Math.min(w, h) * 0.46;
+    // 2. Hooke springs along directed transaction arcs
+    const restLen = Math.min(w, h) * 0.42;
     for (const edge of EDGES) {
       const a = nodes.find((n) => n.id === edge.from);
       const b = nodes.find((n) => n.id === edge.to);
@@ -407,7 +441,7 @@ export function ForceGraphLab({ locale, resolvedTheme }: ForceGraphLabProps) {
       const dy = b.y - a.y;
       const dist = Math.hypot(dx, dy) || 1;
       const stretch = dist - restLen;
-      const k = 0.014;
+      const k = 0.011;
       const fx = (dx / dist) * stretch * k * dt;
       const fy = (dy / dist) * stretch * k * dt;
       if (a.id !== dragged) {
@@ -420,15 +454,15 @@ export function ForceGraphLab({ locale, resolvedTheme }: ForceGraphLabProps) {
       }
     }
 
-    // 3. Soft home anchor + damping + wall bounce
-    const padX = m.hw + m.pad;
-    const padY = m.hh + m.pad;
+    // 3. Soft settling around user-draggable rest point + clean boundary keepout
+    const topSafe = 24;
+    const botSafe = w <= 640 ? 28 : 98;
     for (const node of nodes) {
       if (node.id === dragged) continue;
-      const hx = node.homeX * w;
-      const hy = node.homeY * h;
-      node.vx += (hx - node.x) * 0.022 * dt;
-      node.vy += (hy - node.y) * 0.022 * dt;
+      const r = node.inCycle ? m.rCycle : m.rNormal;
+      const padX = r + m.pad;
+      node.vx += (node.restX - node.x) * 0.016 * dt;
+      node.vy += (node.restY - node.y) * 0.016 * dt;
       node.vx *= Math.pow(0.87, dt);
       node.vy *= Math.pow(0.87, dt);
       node.x += node.vx * dt;
@@ -436,17 +470,17 @@ export function ForceGraphLab({ locale, resolvedTheme }: ForceGraphLabProps) {
 
       if (node.x < padX) {
         node.x = padX;
-        node.vx = Math.abs(node.vx) * 0.6;
+        node.vx = Math.abs(node.vx) * 0.55;
       } else if (node.x > w - padX) {
         node.x = w - padX;
-        node.vx = -Math.abs(node.vx) * 0.6;
+        node.vx = -Math.abs(node.vx) * 0.55;
       }
-      if (node.y < padY) {
-        node.y = padY;
-        node.vy = Math.abs(node.vy) * 0.6;
-      } else if (node.y > h - padY) {
-        node.y = h - padY;
-        node.vy = -Math.abs(node.vy) * 0.6;
+      if (node.y < r + topSafe) {
+        node.y = r + topSafe;
+        node.vy = Math.abs(node.vy) * 0.55;
+      } else if (node.y > h - r - botSafe) {
+        node.y = h - r - botSafe;
+        node.vy = -Math.abs(node.vy) * 0.55;
       }
     }
   }, []);
@@ -458,7 +492,8 @@ export function ForceGraphLab({ locale, resolvedTheme }: ForceGraphLabProps) {
     if (!ctx) return;
 
     const { w, h } = sizeRef.current;
-    const m = getNodeMetrics(w);
+    if (w <= 0 || h <= 0) return;
+    const m = getHubMetrics(w);
     const dpr = window.devicePixelRatio || 1;
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
       canvas.width = Math.round(w * dpr);
@@ -467,23 +502,19 @@ export function ForceGraphLab({ locale, resolvedTheme }: ForceGraphLabProps) {
 
     ctx.save();
     ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, w, h);
 
     const isDark = themeRef.current === 'dark';
-    const bgPlate = isDark ? '#151c23' : '#faf8f4';
-    const bgBand = isDark ? '#1b242d' : '#e8e3d8';
-    const ink = isDark ? '#ece8df' : '#10151a';
-    const inkSec = isDark ? '#cbd2d9' : '#2b343d';
-    const inkMuted = isDark ? '#98a4b0' : '#495460';
-    const ruleStrong = isDark ? '#d8d3c8' : '#10151a';
-    const ruleSoft = isDark ? '#2b3744' : '#c6bfb0';
-    const mutedBorder = isDark ? '#556270' : '#8b949e';
-    const verdigris = isDark ? '#34c6ad' : '#0f6b5c';
-    const verdigrisInk = isDark ? '#5eead4' : '#0b5347';
-    const signalRed = isDark ? '#ff694d' : '#c83e26';
-    const signalRedInk = isDark ? '#ff8e78' : '#9f2612';
-
-    ctx.fillStyle = bgPlate;
-    ctx.fillRect(0, 0, w, h);
+    const cHaloBg = isDark ? 'rgba(9, 13, 18, 0.90)' : 'rgba(241, 244, 248, 0.92)';
+    const cHubFill = isDark ? '#10161f' : '#ffffff';
+    const cInk = isDark ? '#f0f4f8' : '#0d1520';
+    const cInkSec = isDark ? '#bcc7d4' : '#314052';
+    const cInkMuted = isDark ? '#919fb2' : '#4b5b6e';
+    const cAccent = isDark ? '#2dd4bf' : '#0d7466';
+    const cAccentInk = isDark ? '#5eead4' : '#08574c';
+    const cSignalRed = isDark ? '#f97056' : '#c23b22';
+    const cSignalRedInk = isDark ? '#ff9580' : '#992612';
+    const cRedGlow = isDark ? 'rgba(249, 112, 86, 0.14)' : 'rgba(194, 59, 34, 0.11)';
 
     const { zoom, panX, panY } = cameraRef.current;
     ctx.save();
@@ -491,25 +522,33 @@ export function ForceGraphLab({ locale, resolvedTheme }: ForceGraphLabProps) {
     ctx.scale(zoom, zoom);
     ctx.translate(-w / 2, -h / 2);
 
-    // Calibrated dot grid across visible world coords
-    const viewMinX = w / 2 + (0 - w / 2 - panX) / zoom;
-    const viewMaxX = w / 2 + (w - w / 2 - panX) / zoom;
-    const viewMinY = h / 2 + (0 - h / 2 - panY) / zoom;
-    const viewMaxY = h / 2 + (h - h / 2 - panY) / zoom;
-    const startGx = Math.floor((viewMinX - 16) / 22) * 22 + 16;
-    const startGy = Math.floor((viewMinY - 16) / 22) * 22 + 16;
-    ctx.fillStyle = ruleSoft;
-    for (let gx = startGx; gx <= viewMaxX; gx += 22) {
-      for (let gy = startGy; gy <= viewMaxY; gy += 22) {
-        ctx.fillRect(gx, gy, 1.2, 1.2);
-      }
-    }
-
     const nodes = nodesRef.current;
     const isolated = isolateRef.current;
     const selected = selectedRef.current;
 
-    // Draw edges + ray-box clipped arrowheads + moving pulse
+    // 1. Subtle radial loop highlight behind carousel triangle A-B-C
+    const cycleNodes = nodes.filter((n) => n.inCycle);
+    if (cycleNodes.length === 3) {
+      const cx = (cycleNodes[0].x + cycleNodes[1].x + cycleNodes[2].x) / 3;
+      const cy = (cycleNodes[0].y + cycleNodes[1].y + cycleNodes[2].y) / 3;
+      const rad =
+        Math.max(
+          Math.hypot(cycleNodes[0].x - cx, cycleNodes[0].y - cy),
+          Math.hypot(cycleNodes[1].x - cx, cycleNodes[1].y - cy),
+          Math.hypot(cycleNodes[2].x - cx, cycleNodes[2].y - cy)
+        ) + 28;
+      ctx.save();
+      ctx.strokeStyle = cRedGlow;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 6]);
+      ctx.beginPath();
+      ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    // 2. Curved directional Quadratic Bezier transaction arcs + animated volume traces
     for (let ei = 0; ei < EDGES.length; ei++) {
       const edge = EDGES[ei];
       const from = nodes.find((n) => n.id === edge.from);
@@ -519,121 +558,172 @@ export function ForceGraphLab({ locale, resolvedTheme }: ForceGraphLabProps) {
       const dx = to.x - from.x;
       const dy = to.y - from.y;
       const dist = Math.hypot(dx, dy);
-      if (dist < 10) continue;
+      if (dist < 24) continue;
 
-      const tStart = Math.min(
-        dx !== 0 ? (m.hw + 3) / Math.abs(dx) : Infinity,
-        dy !== 0 ? (m.hh + 3) / Math.abs(dy) : Infinity
-      );
-      const tEnd = Math.min(
-        dx !== 0 ? (m.hw + 8) / Math.abs(dx) : Infinity,
-        dy !== 0 ? (m.hh + 8) / Math.abs(dy) : Infinity
-      );
-      if (tStart + tEnd >= 0.95) continue;
+      const rFrom = (from.inCycle ? m.rCycle : m.rNormal) + 5;
+      const rTo = (to.inCycle ? m.rCycle : m.rNormal) + 7;
+      if (rFrom + rTo >= dist - 6) continue;
 
-      const x1 = from.x + dx * tStart;
-      const y1 = from.y + dy * tStart;
-      const x2 = to.x - dx * tEnd;
-      const y2 = to.y - dy * tEnd;
+      const nx = -dy / dist;
+      const ny = dx / dist;
+      const bend = edge.flaggedCycle ? Math.min(42, dist * 0.18) : (ei % 2 === 0 ? 1 : -1) * Math.min(26, dist * 0.14);
+      const cpx = (from.x + to.x) / 2 + nx * bend;
+      const cpy = (from.y + to.y) / 2 + ny * bend;
+
+      const aStart = Math.atan2(cpy - from.y, cpx - from.x);
+      const aEnd = Math.atan2(cpy - to.y, cpx - to.x);
+      const x1 = from.x + Math.cos(aStart) * rFrom;
+      const y1 = from.y + Math.sin(aStart) * rFrom;
+      const x2 = to.x + Math.cos(aEnd) * rTo;
+      const y2 = to.y + Math.sin(aEnd) * rTo;
 
       const isDimmed = isolated && !edge.flaggedCycle;
-      const stroke = edge.flaggedCycle ? signalRed : isDimmed ? mutedBorder : verdigris;
+      const stroke = edge.flaggedCycle
+        ? cSignalRed
+        : isDimmed
+          ? isDark
+            ? 'rgba(148,163,184,0.22)'
+            : 'rgba(15,23,42,0.16)'
+          : cAccent;
 
       ctx.save();
       ctx.strokeStyle = stroke;
-      ctx.lineWidth = edge.flaggedCycle ? 2.2 : 1.4;
+      ctx.lineWidth = edge.flaggedCycle ? 2.8 : isDimmed ? 1.1 : 1.5;
       if (edge.flaggedCycle) {
-        ctx.setLineDash([6, 4]);
+        ctx.setLineDash([7, 5]);
+        if (!prefersReduced) {
+          ctx.lineDashOffset = -(pulsePhaseRef.current * 24);
+        }
       }
       ctx.beginPath();
       ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
+      ctx.quadraticCurveTo(cpx, cpy, x2, y2);
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Arrowhead
-      const angle = Math.atan2(y2 - y1, x2 - x1);
-      const headLen = 8;
+      // Tangent arrowhead at end of Bezier curve
+      const tanAngle = Math.atan2(y2 - cpy, x2 - cpx);
+      const headLen = edge.flaggedCycle ? 9.5 : 7;
       ctx.fillStyle = stroke;
       ctx.beginPath();
       ctx.moveTo(x2, y2);
-      ctx.lineTo(x2 - headLen * Math.cos(angle - Math.PI / 7), y2 - headLen * Math.sin(angle - Math.PI / 7));
-      ctx.lineTo(x2 - headLen * Math.cos(angle + Math.PI / 7), y2 - headLen * Math.sin(angle + Math.PI / 7));
+      ctx.lineTo(
+        x2 - headLen * Math.cos(tanAngle - Math.PI / 7),
+        y2 - headLen * Math.sin(tanAngle - Math.PI / 7)
+      );
+      ctx.lineTo(
+        x2 - headLen * Math.cos(tanAngle + Math.PI / 7),
+        y2 - headLen * Math.sin(tanAngle + Math.PI / 7)
+      );
       ctx.closePath();
       ctx.fill();
 
-      // Traveling flow pulse dot
+      // Animated tracer particle on curved edge
       if (!prefersReduced && (!isDimmed || !isolated)) {
-        const speed = edge.flaggedCycle ? 0.55 : 0.3;
-        const tPulse = (pulsePhaseRef.current * speed + ei * 0.27) % 1;
-        const px = x1 + (x2 - x1) * tPulse;
-        const py = y1 + (y2 - y1) * tPulse;
-        ctx.fillStyle = edge.flaggedCycle ? signalRed : verdigris;
+        const speed = edge.flaggedCycle ? 0.56 : 0.3;
+        const tPulse = (pulsePhaseRef.current * speed + ei * 0.25) % 1;
+        const [px, py] = quadBezierPoint(x1, y1, cpx, cpy, x2, y2, tPulse);
+        ctx.fillStyle = edge.flaggedCycle ? cSignalRed : cAccent;
         ctx.beginPath();
-        ctx.arc(px, py, edge.flaggedCycle ? 3.5 : 2.5, 0, Math.PI * 2);
+        ctx.arc(px, py, edge.flaggedCycle ? 3.8 : 2.5, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // Amount tag
-      const mx = (x1 + x2) / 2;
-      const my = (y1 + y2) / 2;
-      ctx.font = m.tagFont;
-      const labelW = ctx.measureText(edge.amountPln).width + 10;
-      ctx.fillStyle = bgPlate;
-      ctx.strokeStyle = edge.flaggedCycle ? signalRed : mutedBorder;
-      ctx.lineWidth = 1;
-      ctx.fillRect(mx - labelW / 2, my - 8, labelW, 16);
-      ctx.strokeRect(mx - labelW / 2, my - 8, labelW, 16);
-      ctx.fillStyle = edge.flaggedCycle ? signalRedInk : inkSec;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(edge.amountPln, mx, my + 0.5);
+      // Clean text-haloed PLN amount at curve midpoint (no boxed tag rectangle)
+      if (!isDimmed || edge.flaggedCycle) {
+        const [mx, my] = quadBezierPoint(x1, y1, cpx, cpy, x2, y2, 0.5);
+        ctx.font = m.tagFont;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 4.2;
+        ctx.strokeStyle = cHaloBg;
+        ctx.strokeText(edge.shortPln, mx, my);
+        ctx.fillStyle = edge.flaggedCycle ? cSignalRedInk : cInkSec;
+        ctx.fillText(edge.shortPln, mx, my);
+      }
       ctx.restore();
     }
 
-    // Draw nodes
+    // 3. Weighted Circular Financial Hubs (visually distinct from career graph shapes)
     for (const node of nodes) {
       const isSelected = node.id === selected;
       const isDimmed = isolated && !node.inCycle;
+      const r = node.inCycle ? m.rCycle : m.rNormal;
       const border = node.inCycle
-        ? signalRed
+        ? cSignalRed
         : isSelected
-          ? verdigris
+          ? cAccent
           : isDimmed
-            ? mutedBorder
-            : ruleStrong;
+            ? isDark
+              ? 'rgba(148,163,184,0.34)'
+              : 'rgba(15,23,42,0.28)'
+            : cAccent;
 
       ctx.save();
-      // Keep cycle node ground bgPlate for >7:1 light-mode contrast with signalRedInk
-      ctx.fillStyle = node.inCycle ? bgPlate : isSelected ? bgBand : bgPlate;
-      ctx.strokeStyle = border;
-      ctx.lineWidth = isSelected ? 2.6 : 1.5;
-
-      const x0 = node.x - m.hw;
-      const y0 = node.y - m.hh;
-      const r = 4;
-      ctx.beginPath();
-      ctx.roundRect(x0, y0, m.hw * 2, m.hh * 2, r);
-      ctx.fill();
-      ctx.stroke();
+      if (isDimmed) ctx.globalAlpha = 0.58;
 
       if (isSelected) {
         ctx.strokeStyle = border;
-        ctx.lineWidth = 1;
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.roundRect(x0 - 3, y0 - 3, m.hw * 2 + 6, m.hh * 2 + 6, r + 2);
+        ctx.arc(node.x, node.y, r + 6.5, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = node.inCycle
+          ? isDark
+            ? 'rgba(249,112,86,0.16)'
+            : 'rgba(194,59,34,0.12)'
+          : isDark
+            ? 'rgba(45,212,191,0.15)'
+            : 'rgba(13,116,102,0.12)';
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, r + 6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.fillStyle = cHubFill;
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = border;
+      ctx.lineWidth = node.inCycle ? 2.4 : isSelected ? 2 : 1.5;
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Inner segmented arc ring for carousel suspects
+      if (node.inCycle) {
+        ctx.strokeStyle = isDark ? 'rgba(255,149,128,0.45)' : 'rgba(194,59,34,0.36)';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, r - 4.5, 0.2, Math.PI - 0.2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, r - 4.5, Math.PI + 0.2, Math.PI * 2 - 0.2);
         ctx.stroke();
       }
 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = m.monoFont;
-      ctx.fillStyle = node.inCycle ? signalRedInk : isDimmed ? inkMuted : verdigrisInk;
-      ctx.fillText(`${node.id} · ${node.code}`, node.x, node.y - m.dyTop);
+      ctx.font = m.codeFont;
+      ctx.fillStyle = node.inCycle ? cSignalRedInk : isDimmed ? cInkMuted : cAccentInk;
+      ctx.fillText(node.id, node.x, node.y - 5);
 
       ctx.font = m.valFont;
-      ctx.fillStyle = isDimmed ? inkSec : ink;
-      ctx.fillText(node.turnoverPln, node.x, node.y + m.dyBot);
+      ctx.fillStyle = isDimmed ? cInkSec : cInk;
+      ctx.fillText(node.shortAmt, node.x, node.y + 7);
+
+      // Clean floating company tag beneath circular hub
+      ctx.font = '600 10.5px "Golos Text", sans-serif';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = cHaloBg;
+      ctx.strokeText(node.code, node.x, node.y + r + 11);
+      ctx.fillStyle = isSelected ? cInk : cInkSec;
+      ctx.fillText(node.code, node.x, node.y + r + 11);
+
       ctx.restore();
     }
 
@@ -670,6 +760,8 @@ export function ForceGraphLab({ locale, resolvedTheme }: ForceGraphLabProps) {
       for (const n of nodesRef.current) {
         n.x = (n.x / oldW) * rect.width;
         n.y = (n.y / oldH) * rect.height;
+        n.restX = (n.restX / oldW) * rect.width;
+        n.restY = (n.restY / oldH) * rect.height;
       }
       cameraRef.current = clampCamera(cameraRef.current);
       syncDataZoom(cameraRef.current.zoom);
@@ -682,12 +774,11 @@ export function ForceGraphLab({ locale, resolvedTheme }: ForceGraphLabProps) {
     return () => ro.disconnect();
   }, [clampCamera, drawCanvas, syncDataZoom, tab]);
 
-  // Redraw when theme/locale/selection/isolate changes
   useEffect(() => {
     drawCanvas();
   }, [resolvedTheme, locale, selectedId, isolateLoop, drawCanvas]);
 
-  // IntersectionObserver + 60fps animation loop (pauses off-screen and on reduced motion)
+  // 60fps animation loop (pauses off-screen and on reduced motion)
   useEffect(() => {
     if (tab !== 'graph') return;
     const canvas = canvasRef.current;
@@ -714,7 +805,7 @@ export function ForceGraphLab({ locale, resolvedTheme }: ForceGraphLabProps) {
     const tick = (now: number) => {
       const dtMs = Math.min(now - lastTs, 40);
       lastTs = now;
-      if (inViewRef.current) {
+      if (inViewRef.current && document.visibilityState === 'visible') {
         const dtNorm = dtMs / 16.67;
         pulsePhaseRef.current += dtMs / 1000;
         stepPhysics(dtNorm);
@@ -771,16 +862,23 @@ export function ForceGraphLab({ locale, resolvedTheme }: ForceGraphLabProps) {
     panVelocityRef.current = { vx: 0, vy: 0 };
     animateCameraTo({ zoom: 1, panX: 0, panY: 0 });
     const { w, h } = sizeRef.current;
-    const m = getNodeMetrics(w);
+    const m = getHubMetrics(w);
     for (const node of nodesRef.current) {
+      node.restX = 72 + Math.random() * Math.max(80, w - 144);
+      node.restY = 92 + Math.random() * Math.max(80, h - 190);
       const angle = Math.random() * Math.PI * 2;
       const speed = 7 + Math.random() * 6;
       node.vx = Math.cos(angle) * speed;
       node.vy = Math.sin(angle) * speed;
-      node.x = Math.max(m.hw + m.pad + 4, Math.min(w - m.hw - m.pad - 4, node.x + node.vx * 3));
-      node.y = Math.max(m.hh + m.pad + 4, Math.min(h - m.hh - m.pad - 4, node.y + node.vy * 3));
+      const r = node.inCycle ? m.rCycle : m.rNormal;
+      node.x = Math.max(r + m.pad, Math.min(w - r - m.pad, node.x + node.vx * 2));
+      node.y = Math.max(r + 68, Math.min(h - r - 84, node.y + node.vy * 2));
     }
     if (prefersReduced) {
+      for (const n of nodesRef.current) {
+        n.x = n.restX;
+        n.y = n.restY;
+      }
       for (let i = 0; i < 45; i++) stepPhysics(1);
     }
     drawCanvas();
@@ -793,43 +891,23 @@ export function ForceGraphLab({ locale, resolvedTheme }: ForceGraphLabProps) {
   }, []);
 
   const hitTestNode = useCallback((px: number, py: number, slop = 0) => {
-    const m = getNodeMetrics(sizeRef.current.w);
+    const m = getHubMetrics(sizeRef.current.w);
     const nodes = nodesRef.current;
+    let best: SimNode | null = null;
+    let bestDistSq = Infinity;
     for (let i = nodes.length - 1; i >= 0; i--) {
       const n = nodes[i];
-      if (
-        px >= n.x - m.hw &&
-        px <= n.x + m.hw &&
-        py >= n.y - m.hh &&
-        py <= n.y + m.hh
-      ) {
-        return n;
+      const r = (n.inCycle ? m.rCycle : m.rNormal) + 6 + slop;
+      const d2 = (px - n.x) * (px - n.x) + (py - n.y) * (py - n.y);
+      if (d2 <= r * r && d2 < bestDistSq) {
+        bestDistSq = d2;
+        best = n;
       }
     }
-    if (slop > 0) {
-      let best: SimNode | null = null;
-      let bestDistSq = Infinity;
-      for (let i = nodes.length - 1; i >= 0; i--) {
-        const n = nodes[i];
-        if (
-          px >= n.x - m.hw - slop &&
-          px <= n.x + m.hw + slop &&
-          py >= n.y - m.hh - slop &&
-          py <= n.y + m.hh + slop
-        ) {
-          const d2 = (px - n.x) * (px - n.x) + (py - n.y) * (py - n.y);
-          if (d2 < bestDistSq) {
-            bestDistSq = d2;
-            best = n;
-          }
-        }
-      }
-      return best;
-    }
-    return null;
+    return best;
   }, []);
 
-  // Native non-passive multi-touch pinch-zoom, 2->1 pan handoff & wheel zoom on VAT canvas
+  // Native non-passive multi-touch pinch-zoom, 2->1 pan handoff & wheel zoom
   useEffect(() => {
     if (tab !== 'graph') return;
     const canvas = canvasRef.current;
@@ -992,7 +1070,8 @@ export function ForceGraphLab({ locale, resolvedTheme }: ForceGraphLabProps) {
           if (!node) return;
           const { w, h } = sizeRef.current;
           const wpt = screenToWorld(pt.x, pt.y);
-          const m = getNodeMetrics(w);
+          const m = getHubMetrics(w);
+          const r = node.inCycle ? m.rCycle : m.rNormal;
 
           ts.vx = (((pt.x - ts.lastX) / cameraRef.current.zoom) / dt) * 16.67;
           ts.vy = (((pt.y - ts.lastY) / cameraRef.current.zoom) / dt) * 16.67;
@@ -1000,8 +1079,10 @@ export function ForceGraphLab({ locale, resolvedTheme }: ForceGraphLabProps) {
           ts.lastY = pt.y;
           ts.lastTime = now;
 
-          node.x = Math.max(m.hw + m.pad, Math.min(w - m.hw - m.pad, wpt.x - ts.offsetX));
-          node.y = Math.max(m.hh + m.pad, Math.min(h - m.hh - m.pad, wpt.y - ts.offsetY));
+          node.x = Math.max(r + m.pad, Math.min(w - r - m.pad, wpt.x - ts.offsetX));
+          node.y = Math.max(r + 24, Math.min(h - r - (w <= 640 ? 28 : 98), wpt.y - ts.offsetY));
+          node.restX = node.x;
+          node.restY = node.y;
           node.vx = 0;
           node.vy = 0;
           drawCanvas();
@@ -1055,6 +1136,8 @@ export function ForceGraphLab({ locale, resolvedTheme }: ForceGraphLabProps) {
         if (ts.mode === 'node' && ts.nodeId) {
           const node = nodesRef.current.find((n) => n.id === ts.nodeId);
           if (ts.moved && node) {
+            node.restX = node.x;
+            node.restY = node.y;
             node.vx = Math.max(-22, Math.min(22, ts.vx * 1.15));
             node.vy = Math.max(-22, Math.min(22, ts.vy * 1.15));
           } else if (!ts.becamePinch) {
@@ -1162,7 +1245,7 @@ export function ForceGraphLab({ locale, resolvedTheme }: ForceGraphLabProps) {
     panVelocityRef.current = { vx: 0, vy: 0 };
     const pt = getCanvasPoint(e.clientX, e.clientY);
     const wpt = screenToWorld(pt.x, pt.y);
-    const hit = hitTestNode(wpt.x, wpt.y, 0);
+    const hit = hitTestNode(wpt.x, wpt.y, 4);
     if (!hit) return;
 
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -1208,9 +1291,12 @@ export function ForceGraphLab({ locale, resolvedTheme }: ForceGraphLabProps) {
     drag.lastTime = now;
 
     const wpt = screenToWorld(pt.x, pt.y);
-    const m = getNodeMetrics(w);
-    node.x = Math.max(m.hw + m.pad, Math.min(w - m.hw - m.pad, wpt.x - drag.offsetX));
-    node.y = Math.max(m.hh + m.pad, Math.min(h - m.hh - m.pad, wpt.y - drag.offsetY));
+    const m = getHubMetrics(w);
+    const r = node.inCycle ? m.rCycle : m.rNormal;
+    node.x = Math.max(r + m.pad, Math.min(w - r - m.pad, wpt.x - drag.offsetX));
+    node.y = Math.max(r + 24, Math.min(h - r - (w <= 640 ? 28 : 98), wpt.y - drag.offsetY));
+    node.restX = node.x;
+    node.restY = node.y;
     node.vx = 0;
     node.vy = 0;
     drawCanvas();
@@ -1222,7 +1308,8 @@ export function ForceGraphLab({ locale, resolvedTheme }: ForceGraphLabProps) {
     if (!drag.id) return;
     const node = nodesRef.current.find((n) => n.id === drag.id);
     if (drag.moved && node) {
-      // Throw velocity clamped to avoid clipping artifacts
+      node.restX = node.x;
+      node.restY = node.y;
       node.vx = Math.max(-22, Math.min(22, drag.vx * 1.15));
       node.vy = Math.max(-22, Math.min(22, drag.vy * 1.15));
     }
@@ -1277,65 +1364,68 @@ export function ForceGraphLab({ locale, resolvedTheme }: ForceGraphLabProps) {
   const selectedEntity = ENTITIES.find((e) => e.id === selectedId) ?? ENTITIES[0];
 
   return (
-    <div className="specimen-shell">
-      <div className="specimen-toolbar">
-        <div
-          className="tab-group"
-          role="tablist"
-          aria-label={locale === 'en' ? 'Inspector view' : 'Widok inspektora'}
-          onKeyDown={handleTabKeyDown}
-        >
-          <button
-            id="vat-tab-graph"
-            ref={(el) => {
-              tabButtonRefs.current[0] = el;
-            }}
-            type="button"
-            role="tab"
-            className="tab-btn"
-            aria-selected={tab === 'graph'}
-            aria-controls="vat-stage-panel"
-            tabIndex={tab === 'graph' ? 0 : -1}
-            onClick={() => switchTab('graph')}
+    <div className="vat-exhibit">
+      <div className="exhibit-top-dock">
+        <div className="exhibit-left-cluster">
+          <div
+            className="tab-group"
+            role="tablist"
+            aria-label={locale === 'en' ? 'Inspector view' : 'Widok inspektora'}
+            onKeyDown={handleTabKeyDown}
           >
-            {locale === 'en' ? 'Force Graph' : 'Graf fizyczny'}
-          </button>
-          <button
-            id="vat-tab-ledger"
-            ref={(el) => {
-              tabButtonRefs.current[1] = el;
-            }}
-            type="button"
-            role="tab"
-            className="tab-btn"
-            aria-selected={tab === 'ledger'}
-            aria-controls="vat-stage-panel"
-            tabIndex={tab === 'ledger' ? 0 : -1}
-            onClick={() => switchTab('ledger')}
-          >
-            {locale === 'en' ? 'Ledger' : 'Tabela'}
-          </button>
-          <button
-            id="vat-tab-schema"
-            ref={(el) => {
-              tabButtonRefs.current[2] = el;
-            }}
-            type="button"
-            role="tab"
-            className="tab-btn"
-            aria-selected={tab === 'schema'}
-            aria-controls="vat-stage-panel"
-            tabIndex={tab === 'schema' ? 0 : -1}
-            onClick={() => switchTab('schema')}
-          >
-            FastAPI
-          </button>
+            <button
+              id="vat-tab-graph"
+              ref={(el) => {
+                tabButtonRefs.current[0] = el;
+              }}
+              type="button"
+              role="tab"
+              className="tab-btn"
+              aria-selected={tab === 'graph'}
+              aria-controls="vat-stage-panel"
+              tabIndex={tab === 'graph' ? 0 : -1}
+              onClick={() => switchTab('graph')}
+            >
+              {locale === 'en' ? 'Flow Graph' : 'Graf przepływów'}
+            </button>
+            <button
+              id="vat-tab-ledger"
+              ref={(el) => {
+                tabButtonRefs.current[1] = el;
+              }}
+              type="button"
+              role="tab"
+              className="tab-btn"
+              aria-selected={tab === 'ledger'}
+              aria-controls="vat-stage-panel"
+              tabIndex={tab === 'ledger' ? 0 : -1}
+              onClick={() => switchTab('ledger')}
+            >
+              {locale === 'en' ? 'Ledger' : 'Tabela'}
+            </button>
+            <button
+              id="vat-tab-schema"
+              ref={(el) => {
+                tabButtonRefs.current[2] = el;
+              }}
+              type="button"
+              role="tab"
+              className="tab-btn"
+              aria-selected={tab === 'schema'}
+              aria-controls="vat-stage-panel"
+              tabIndex={tab === 'schema' ? 0 : -1}
+              onClick={() => switchTab('schema')}
+            >
+              FastAPI
+            </button>
+          </div>
+
+          <span className="synthetic-badge mono">
+            {locale === 'en' ? 'Synthetic demo data' : 'Dane przykładowe'}
+          </span>
         </div>
 
         <div className="physics-actions">
-          <span className="specimen-sample-note mono">
-            {locale === 'en' ? 'Sample data' : 'Przykładowe dane'}
-          </span>
           {tab === 'graph' && (
             <button
               type="button"
@@ -1343,7 +1433,7 @@ export function ForceGraphLab({ locale, resolvedTheme }: ForceGraphLabProps) {
               onClick={scatterNodes}
             >
               <ScatterIcon size={14} />
-              <span>{locale === 'en' ? 'Scatter' : 'Rozrzuć'}</span>
+              <span>{copy.graphHud.scatter}</span>
             </button>
           )}
           <button
@@ -1360,13 +1450,22 @@ export function ForceGraphLab({ locale, resolvedTheme }: ForceGraphLabProps) {
                 ? 'All Flows'
                 : 'Wszystkie'}
           </button>
+          {onOpenContext && (
+            <button
+              type="button"
+              className="btn btn-compact"
+              onClick={onOpenContext}
+            >
+              {copy.inspector.labContextBtn}
+            </button>
+          )}
         </div>
       </div>
 
       <div
         id="vat-stage-panel"
         ref={stageRef}
-        className="vat-stage"
+        className={tab === 'graph' ? 'vat-stage is-canvas' : 'vat-stage is-editorial'}
         role="tabpanel"
         aria-labelledby={`vat-tab-${tab}`}
         tabIndex={-1}
@@ -1383,116 +1482,127 @@ export function ForceGraphLab({ locale, resolvedTheme }: ForceGraphLabProps) {
               onLostPointerCapture={handlePointerUp}
               aria-label={
                 locale === 'en'
-                  ? 'Interactive physics financial turnover graph; drag nodes or use selector buttons below'
-                  : 'Interaktywny fizyczny graf przepływów finansowych; przeciągaj węzły lub wybierz je poniżej'
+                  ? 'Interactive financial turnover graph; drag nodes or select entities below'
+                  : 'Interaktywny graf przepływów finansowych; przeciągaj węzły lub wybierz podmiot poniżej'
               }
             />
 
-            <div className="entity-strip">
-              {ENTITIES.map((ent) => (
-                <button
-                  key={ent.id}
-                  type="button"
-                  className={ent.inCycle ? 'entity-chip cycle' : 'entity-chip'}
-                  aria-pressed={ent.id === selectedId}
-                  onClick={() => setSelectedId(ent.id)}
+            <div className="vat-bottom-dock">
+              <div className="entity-strip">
+                {ENTITIES.map((ent) => (
+                  <button
+                    key={ent.id}
+                    type="button"
+                    className={ent.inCycle ? 'entity-chip cycle' : 'entity-chip'}
+                    aria-pressed={ent.id === selectedId}
+                    onClick={() => setSelectedId(ent.id)}
+                  >
+                    {ent.id} · {ent.code}
+                  </button>
+                ))}
+              </div>
+
+              <div className="specimen-readout">
+                <div>
+                  <span className="specimen-inspector-title">
+                    {selectedEntity.id}: {selectedEntity.name}
+                  </span>
+                  <span className="specimen-inspector-meta tabular">
+                    {' '}
+                    · {selectedEntity.role[locale]} · {selectedEntity.turnoverPln}
+                  </span>
+                </div>
+                <span
+                  className={
+                    selectedEntity.inCycle ? 'specimen-status is-loop mono' : 'specimen-status mono'
+                  }
                 >
-                  {ent.id} · {ent.code}
-                </button>
-              ))}
+                  {selectedEntity.inCycle
+                    ? locale === 'en'
+                      ? 'Loop A→B→C→A'
+                      : 'Pętla A→B→C→A'
+                    : locale === 'en'
+                      ? 'No loop'
+                      : 'Bez pętli'}
+                </span>
+              </div>
             </div>
           </div>
         )}
 
         {tab === 'ledger' && (
-          <div className="ledger-table-wrap">
-            <table className="ledger-table">
-              <caption className="sr-only">
-                {locale === 'en'
-                  ? 'Sample invoice flows modeling a VAT carousel loop'
-                  : 'Przykładowe przepływy faktur modelujące pętlę VAT'}
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">{locale === 'en' ? 'Invoice' : 'Faktura'}</th>
-                  <th scope="col">{locale === 'en' ? 'Flow' : 'Przepływ'}</th>
-                  <th scope="col">{locale === 'en' ? 'Net (PLN)' : 'Netto (PLN)'}</th>
-                  <th scope="col">VAT 23%</th>
-                  <th scope="col">{locale === 'en' ? 'Status' : 'Status'}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {EDGES.map((edge) => {
-                  const active = edge.from === selectedId || edge.to === selectedId;
-                  return (
-                    <tr
-                      key={edge.id}
-                      className={edge.flaggedCycle && isolateLoop ? 'ledger-row-cycle' : undefined}
-                      onClick={() => setSelectedId(edge.from)}
-                      style={{ fontWeight: active ? 700 : 400 }}
-                    >
-                      <td className="mono tabular">{edge.invoiceRef}</td>
-                      <td className="mono">
-                        <button
-                          type="button"
-                          className="table-entity-trigger ledger-row-trigger"
-                          aria-pressed={active}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedId(edge.from);
-                          }}
-                        >
-                          {edge.from} → {edge.to}
-                        </button>
-                      </td>
-                      <td className="mono tabular">{edge.amountPln}</td>
-                      <td className="mono tabular">{edge.vatPln}</td>
-                      <td className="mono">
-                        {edge.flaggedCycle
-                          ? locale === 'en'
-                            ? 'Loop A-B-C'
-                            : 'Pętla A-B-C'
-                          : 'OK'}
-                      </td>
+          <div className="vat-editorial-scroll">
+            <div className="vat-editorial-card">
+              <div className="ledger-table-wrap">
+                <table className="ledger-table">
+                  <caption className="sr-only">
+                    {locale === 'en'
+                      ? 'Sample invoice flows modeling a VAT carousel loop'
+                      : 'Przykładowe przepływy faktur modelujące pętlę VAT'}
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">{locale === 'en' ? 'Invoice' : 'Faktura'}</th>
+                      <th scope="col">{locale === 'en' ? 'Flow' : 'Przepływ'}</th>
+                      <th scope="col">{locale === 'en' ? 'Net (PLN)' : 'Netto (PLN)'}</th>
+                      <th scope="col">VAT 23%</th>
+                      <th scope="col">{locale === 'en' ? 'Status' : 'Status'}</th>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                  </thead>
+                  <tbody>
+                    {EDGES.map((edge) => {
+                      const active = edge.from === selectedId || edge.to === selectedId;
+                      return (
+                        <tr
+                          key={edge.id}
+                          className={edge.flaggedCycle && isolateLoop ? 'ledger-row-cycle' : undefined}
+                          onClick={() => setSelectedId(edge.from)}
+                          style={{ fontWeight: active ? 700 : 400 }}
+                        >
+                          <td className="mono tabular">{edge.invoiceRef}</td>
+                          <td className="mono">
+                            <button
+                              type="button"
+                              className="table-entity-trigger ledger-row-trigger"
+                              aria-pressed={active}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedId(edge.from);
+                              }}
+                            >
+                              {edge.from} → {edge.to}
+                            </button>
+                          </td>
+                          <td className="mono tabular">{edge.amountPln}</td>
+                          <td className="mono tabular">{edge.vatPln}</td>
+                          <td className="mono">
+                            {edge.flaggedCycle
+                              ? locale === 'en'
+                                ? 'Loop A-B-C'
+                                : 'Pętla A-B-C'
+                              : 'OK'}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
         )}
 
         {tab === 'schema' && (
-          <div className="schema-wrap">
-            <pre className="schema-pre">
-              <code>{PYDANTIC_SNIPPET}</code>
-            </pre>
+          <div className="vat-editorial-scroll">
+            <div className="vat-editorial-card">
+              <div className="schema-wrap">
+                <pre className="schema-pre">
+                  <code>{PYDANTIC_SNIPPET}</code>
+                </pre>
+              </div>
+            </div>
           </div>
         )}
-      </div>
-
-      <div className="specimen-bottom">
-        <div>
-          <div className="specimen-inspector-title">
-            {selectedEntity.id}: {selectedEntity.name}
-          </div>
-          <div className="specimen-inspector-meta tabular">
-            {selectedEntity.role[locale]} · {selectedEntity.turnoverPln}
-          </div>
-        </div>
-        <span
-          className={
-            selectedEntity.inCycle ? 'specimen-status is-loop mono' : 'specimen-status mono'
-          }
-        >
-          {selectedEntity.inCycle
-            ? locale === 'en'
-              ? 'Loop A→B→C→A'
-              : 'Pętla A→B→C→A'
-            : locale === 'en'
-              ? 'No loop'
-              : 'Bez pętli'}
-        </span>
       </div>
     </div>
   );

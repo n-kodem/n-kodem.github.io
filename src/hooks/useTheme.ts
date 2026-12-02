@@ -6,9 +6,9 @@ const STORAGE_KEY = 'nr-theme';
 
 function readStoredTheme(): ResolvedTheme {
   try {
-    return localStorage.getItem(STORAGE_KEY) === 'dark' ? 'dark' : 'light';
+    return localStorage.getItem(STORAGE_KEY) === 'light' ? 'light' : 'dark';
   } catch {
-    return 'light';
+    return 'dark';
   }
 }
 
@@ -19,7 +19,7 @@ function applyMetaTheme(theme: ResolvedTheme) {
   }
   const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
   if (themeColor) {
-    themeColor.content = theme === 'dark' ? '#151c23' : '#faf8f4';
+    themeColor.content = theme === 'dark' ? '#090d12' : '#f1f4f8';
   }
 }
 
@@ -33,7 +33,7 @@ export function useTheme() {
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
       if (e.key === STORAGE_KEY) {
-        const next: ResolvedTheme = e.newValue === 'dark' ? 'dark' : 'light';
+        const next: ResolvedTheme = e.newValue === 'light' ? 'light' : 'dark';
         setResolved(next);
         applyMetaTheme(next);
       }
@@ -46,11 +46,7 @@ export function useTheme() {
     setResolved((prev) => {
       const next: ResolvedTheme = prev === 'dark' ? 'light' : 'dark';
       try {
-        if (next === 'dark') {
-          localStorage.setItem(STORAGE_KEY, 'dark');
-        } else {
-          localStorage.removeItem(STORAGE_KEY);
-        }
+        localStorage.setItem(STORAGE_KEY, next);
       } catch {
         // ignore storage errors
       }

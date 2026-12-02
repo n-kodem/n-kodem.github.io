@@ -1,11 +1,13 @@
 export type Locale = 'en' | 'pl';
 export type WorkspaceView = 'graph' | 'vat' | 'life' | 'dossier';
 export type EntityCategory = 'subject' | 'commercial' | 'project' | 'education' | 'dispatch';
+export type CategoryLens = 'all' | 'commercial' | 'project' | 'education';
 
 export interface GraphEntity {
   id: string;
   code: Record<Locale, string>;
   category: EntityCategory;
+  weight: 1 | 2 | 3;
   yearStart: number;
   yearEnd: number;
   period: Record<Locale, string>;
@@ -54,6 +56,7 @@ export const GRAPH_ENTITIES: GraphEntity[] = [
     id: 'subject',
     code: { en: 'Profile', pl: 'Profil' },
     category: 'subject',
+    weight: 3,
     yearStart: 2021,
     yearEnd: 2026,
     period: { en: '2021 – Present', pl: '2021 – obecnie' },
@@ -99,6 +102,7 @@ export const GRAPH_ENTITIES: GraphEntity[] = [
     id: 'ambii-2024',
     code: { en: 'Work', pl: 'Praca' },
     category: 'commercial',
+    weight: 3,
     yearStart: 2024,
     yearEnd: 2025,
     period: { en: 'Jul 2024 – Sep 2025', pl: '07.2024 – 09.2025' },
@@ -139,14 +143,15 @@ export const GRAPH_ENTITIES: GraphEntity[] = [
     },
     stack: ['React', 'TypeScript', 'Python', 'FastAPI', 'Pydantic', 'SQLAlchemy', 'Azure DevOps', 'SQL'],
     skills: ['React', 'TypeScript', 'Python / FastAPI', 'SQL', 'Azure DevOps'],
-    homeX: 0.37,
-    homeY: 0.26,
+    homeX: 0.87,
+    homeY: 0.38,
     launchView: 'vat',
   },
   {
     id: 'ambii-2023-dev',
     code: { en: 'Work', pl: 'Praca' },
     category: 'commercial',
+    weight: 2,
     yearStart: 2023,
     yearEnd: 2023,
     period: { en: 'Jul 2023 – Sep 2023', pl: '07.2023 – 09.2023' },
@@ -185,13 +190,14 @@ export const GRAPH_ENTITIES: GraphEntity[] = [
     },
     stack: ['KRS / URE / OSINT', 'Data Import/Export', 'Installers', 'Landing Page', 'Azure DevOps'],
     skills: ['Azure DevOps'],
-    homeX: 0.7,
-    homeY: 0.22,
+    homeX: 0.77,
+    homeY: 0.2,
   },
   {
     id: 'ambii-2023-intern',
     code: { en: 'Intern', pl: 'Praktyki' },
     category: 'commercial',
+    weight: 2,
     yearStart: 2023,
     yearEnd: 2023,
     period: { en: 'Feb 2023 – Mar 2023', pl: '02.2023 – 03.2023' },
@@ -230,13 +236,14 @@ export const GRAPH_ENTITIES: GraphEntity[] = [
     },
     stack: ['Azure DevOps'],
     skills: ['Azure DevOps'],
-    homeX: 0.83,
-    homeY: 0.38,
+    homeX: 0.6,
+    homeY: 0.15,
   },
   {
     id: 'sanders-2021',
     code: { en: 'Intern', pl: 'Staż' },
     category: 'commercial',
+    weight: 1,
     yearStart: 2021,
     yearEnd: 2021,
     period: { en: 'Aug 2021 – Sep 2021', pl: '08.2021 – 09.2021' },
@@ -275,13 +282,14 @@ export const GRAPH_ENTITIES: GraphEntity[] = [
     },
     stack: ['WordPress', 'HTML5', 'CSS3', 'JavaScript'],
     skills: ['JavaScript'],
-    homeX: 0.84,
-    homeY: 0.57,
+    homeX: 0.46,
+    homeY: 0.25,
   },
   {
     id: 'proj-gol',
     code: { en: 'Project', pl: 'Projekt' },
     category: 'project',
+    weight: 3,
     yearStart: 2026,
     yearEnd: 2026,
     period: { en: 'Apr 2026', pl: '04.2026' },
@@ -331,6 +339,7 @@ export const GRAPH_ENTITIES: GraphEntity[] = [
     id: 'proj-melodia',
     code: { en: 'Project', pl: 'Projekt' },
     category: 'project',
+    weight: 2,
     yearStart: 2023,
     yearEnd: 2024,
     period: { en: '2023 – 2024', pl: '2023 – 2024' },
@@ -377,6 +386,7 @@ export const GRAPH_ENTITIES: GraphEntity[] = [
     id: 'proj-ure',
     code: { en: 'School', pl: 'Technikum' },
     category: 'project',
+    weight: 2,
     yearStart: 2023,
     yearEnd: 2024,
     period: { en: '2023 – 2024', pl: '2023 – 2024' },
@@ -427,6 +437,7 @@ export const GRAPH_ENTITIES: GraphEntity[] = [
     id: 'proj-edziennik',
     code: { en: 'Archive', pl: 'Archiwum' },
     category: 'project',
+    weight: 1,
     yearStart: 2021,
     yearEnd: 2021,
     period: { en: '2021', pl: '2021' },
@@ -473,6 +484,7 @@ export const GRAPH_ENTITIES: GraphEntity[] = [
     id: 'proj-school-suite',
     code: { en: 'School', pl: 'Szkolne' },
     category: 'project',
+    weight: 1,
     yearStart: 2021,
     yearEnd: 2023,
     period: { en: '2021 – 2023', pl: '2021 – 2023' },
@@ -523,6 +535,7 @@ export const GRAPH_ENTITIES: GraphEntity[] = [
     id: 'edu-wsb',
     code: { en: 'Studies', pl: 'Studia' },
     category: 'education',
+    weight: 2,
     yearStart: 2025,
     yearEnd: 2026,
     period: { en: '2025 – Present · 4th sem.', pl: '2025 – obecnie · 4. sem.' },
@@ -560,6 +573,7 @@ export const GRAPH_ENTITIES: GraphEntity[] = [
     id: 'edu-ug',
     code: { en: 'Studies', pl: 'Studia' },
     category: 'education',
+    weight: 2,
     yearStart: 2025,
     yearEnd: 2026,
     period: { en: '2025 – Present · 3rd sem.', pl: '2025 – obecnie · 3. sem.' },
@@ -590,13 +604,14 @@ export const GRAPH_ENTITIES: GraphEntity[] = [
     },
     stack: ['Econometrics', 'Data Analysis', 'SQL', 'Web Systems'],
     skills: ['SQL'],
-    homeX: 0.5,
-    homeY: 0.16,
+    homeX: 0.88,
+    homeY: 0.57,
   },
   {
     id: 'edu-tech',
     code: { en: 'High School', pl: 'Szkoła' },
     category: 'education',
+    weight: 2,
     yearStart: 2019,
     yearEnd: 2024,
     period: { en: '2019 – 2024', pl: '2019 – 2024' },
@@ -634,6 +649,7 @@ export const GRAPH_ENTITIES: GraphEntity[] = [
     id: 'cert-training',
     code: { en: 'Courses', pl: 'Kursy' },
     category: 'education',
+    weight: 1,
     yearStart: 2021,
     yearEnd: 2026,
     period: { en: '2021 · 2022 · 2026', pl: '2021 · 2022 · 2026' },
@@ -679,6 +695,7 @@ export const GRAPH_ENTITIES: GraphEntity[] = [
     id: 'contact-node',
     code: { en: 'Contact', pl: 'Kontakt' },
     category: 'dispatch',
+    weight: 1,
     yearStart: 2026,
     yearEnd: 2026,
     period: { en: 'Summer 2026', pl: 'Lato 2026' },
@@ -787,6 +804,15 @@ export const TOOLBOX_GROUPS: ToolboxGroup[] = [
   },
 ];
 
+export const PORTFOLIO_RECORDS = GRAPH_ENTITIES.filter(
+  (e) => e.id !== 'subject' && e.id !== 'contact-node'
+);
+
+export function countCategoryRecords(cat: CategoryLens): number {
+  if (cat === 'all') return PORTFOLIO_RECORDS.length;
+  return PORTFOLIO_RECORDS.filter((e) => e.category === cat).length;
+}
+
 export interface WorkbenchCopy {
   bar: {
     availability: string;
@@ -796,23 +822,33 @@ export interface WorkbenchCopy {
     themeToDark: string;
     themeToLight: string;
     langLabel: string;
+    cvShort: string;
     cvHref: string;
     cvFilename: string;
     altCvHref: string;
     altCvFilename: string;
     altCvLabel: string;
+    githubLabel: string;
   };
-  rail: {
-    heading: string;
-    toggleLabel: string;
-    categories: Record<'all' | 'commercial' | 'project' | 'education', string>;
-    timelineLabel: string;
-    skillsLabel: string;
-    entitiesLabel: string;
+  hero: {
+    displayTitle: string;
+    thesis: string;
+    proofLine: string;
+    profileBtn: string;
+    interactHint: string;
+  };
+  lenses: {
+    ariaLabel: string;
+    categories: Record<CategoryLens, string>;
+    legendWork: string;
+    legendProject: string;
+    legendStudy: string;
     resetLabel: string;
+    announcedPrefix: string;
   };
   graphHud: {
     canvasAria: string;
+    keyboardHint: string;
     scatter: string;
     fit: string;
     zoomInAria: string;
@@ -829,10 +865,14 @@ export interface WorkbenchCopy {
     heroCopyEmail: string;
     facts: Array<{ label: string; value: string }>;
     backToSubject: string;
+    closeDrawerAria: string;
+    labContextBtn: string;
   };
   table: {
+    title: string;
     caption: string;
     summaryLead: string;
+    skillsLabel: string;
     cols: {
       code: string;
       name: string;
@@ -844,6 +884,7 @@ export interface WorkbenchCopy {
     cvEnLabel: string;
     cvPlLabel: string;
     emptyNotice: string;
+    footerSignature: string;
   };
   palette: {
     title: string;
@@ -866,10 +907,6 @@ export interface WorkbenchCopy {
     copyFailure: string;
     copyEmailAria: string;
   };
-  statusBar: {
-    entitiesUnit: string;
-    signature: string;
-  };
 }
 
 export const WORKBENCH_COPY: Record<Locale, WorkbenchCopy> = {
@@ -877,40 +914,51 @@ export const WORKBENCH_COPY: Record<Locale, WorkbenchCopy> = {
     bar: {
       availability: 'Summer Internship · Junior',
       tabs: [
-        { id: 'graph', label: 'About Me', shortcut: '1' },
-        { id: 'vat', label: 'VAT Sim', shortcut: '2' },
-        { id: 'life', label: 'Game of Life', shortcut: '3' },
-        { id: 'dossier', label: 'CV & Projects', shortcut: '4' },
+        { id: 'graph', label: 'About Me', shortcut: 'Alt+1' },
+        { id: 'vat', label: 'VAT Sim', shortcut: 'Alt+2' },
+        { id: 'life', label: 'Game of Life', shortcut: 'Alt+3' },
+        { id: 'dossier', label: 'CV & Projects', shortcut: 'Alt+4' },
       ],
       tabsAriaLabel: 'Site sections',
       paletteBtn: 'Search',
       themeToDark: 'Switch to dark theme',
       themeToLight: 'Switch to light theme',
       langLabel: 'Switch language',
+      cvShort: 'CV (EN)',
       cvHref: './cv/Nikodem_Reszka_CV_EN.pdf',
       cvFilename: 'Nikodem_Reszka_CV_EN.pdf',
       altCvHref: './cv/Nikodem_Reszka_CV_PL.pdf',
       altCvFilename: 'Nikodem_Reszka_CV_PL.pdf',
       altCvLabel: 'CV (PL)',
+      githubLabel: 'GitHub',
     },
-    rail: {
-      heading: 'Filters',
-      toggleLabel: 'Filters',
+    hero: {
+      displayTitle: 'Nikodem Reszka',
+      thesis:
+        'Fullstack engineer building financial graph systems, FastAPI backends & spatial simulations.',
+      proofLine: '1.5+ yrs in commercial teams (Ambii) · WSB Merito & UG · Tri-City / Remote',
+      profileBtn: 'Profile & Bio',
+      interactHint: 'Select a node to inspect · Drag or pinch to explore',
+    },
+    lenses: {
+      ariaLabel: 'Filter topology by category',
       categories: {
         all: 'All',
-        commercial: 'Experience',
+        commercial: 'Work',
         project: 'Projects',
-        education: 'Studies & Courses',
+        education: 'Studies',
       },
-      timelineLabel: 'Years',
-      skillsLabel: 'Technology',
-      entitiesLabel: 'Items',
+      legendWork: 'Orb: Work',
+      legendProject: 'Hex: Projects',
+      legendStudy: 'Diamond: Studies',
       resetLabel: 'Reset filters',
+      announcedPrefix: 'Visible items:',
     },
     graphHud: {
-      canvasAria: 'Interactive map of experience, studies, and projects',
-      scatter: 'Scatter',
-      fit: 'Fit',
+      canvasAria: 'Interactive topology of experience, studies, and projects',
+      keyboardHint: 'Nodes reachable by Tab or arrow keys',
+      scatter: 'Rearrange',
+      fit: 'Reset view',
       zoomInAria: 'Zoom in',
       zoomOutAria: 'Zoom out',
     },
@@ -929,11 +977,16 @@ export const WORKBENCH_COPY: Record<Locale, WorkbenchCopy> = {
         { label: 'Vocational exam', value: '98% (INF.03: 99%, INF.04: 96%)' },
         { label: 'Languages & license', value: 'English C1 · Cat. B' },
       ],
-      backToSubject: 'Back to profile',
+      backToSubject: 'Profile overview',
+      closeDrawerAria: 'Close details',
+      labContextBtn: 'Project notes',
     },
     table: {
+      title: 'CV & Projects',
       caption: 'Experience, projects, education, and courses',
-      summaryLead: 'Click a row to see details.',
+      summaryLead:
+        'Verified timeline of commercial teams, university coursework, and repositories. Select a row to expand full notes.',
+      skillsLabel: 'Technology filter',
       cols: {
         code: 'Type',
         name: 'Role / Project',
@@ -945,6 +998,7 @@ export const WORKBENCH_COPY: Record<Locale, WorkbenchCopy> = {
       cvEnLabel: 'CV (English PDF)',
       cvPlLabel: 'CV (Polish PDF)',
       emptyNotice: 'No items match these filters.',
+      footerSignature: 'Nikodem Reszka · Rumia, Poland',
     },
     palette: {
       title: 'Search',
@@ -967,49 +1021,56 @@ export const WORKBENCH_COPY: Record<Locale, WorkbenchCopy> = {
       copyFailure: 'Copy failed',
       copyEmailAria: 'Copy email n.reszkax@gmail.com',
     },
-    statusBar: {
-      entitiesUnit: 'items',
-      signature: 'Nikodem Reszka · Rumia, Poland',
-    },
   },
   pl: {
     bar: {
       availability: 'Staż wakacyjny · Junior',
       tabs: [
-        { id: 'graph', label: 'O mnie', shortcut: '1' },
-        { id: 'vat', label: 'Symulator VAT', shortcut: '2' },
-        { id: 'life', label: 'Gra w Życie', shortcut: '3' },
-        { id: 'dossier', label: 'CV i projekty', shortcut: '4' },
+        { id: 'graph', label: 'O mnie', shortcut: 'Alt+1' },
+        { id: 'vat', label: 'Symulator VAT', shortcut: 'Alt+2' },
+        { id: 'life', label: 'Gra w Życie', shortcut: 'Alt+3' },
+        { id: 'dossier', label: 'CV i projekty', shortcut: 'Alt+4' },
       ],
       tabsAriaLabel: 'Sekcje strony',
       paletteBtn: 'Szukaj',
       themeToDark: 'Włącz ciemny motyw',
       themeToLight: 'Włącz jasny motyw',
       langLabel: 'Zmień język',
+      cvShort: 'CV (PL)',
       cvHref: './cv/Nikodem_Reszka_CV_PL.pdf',
       cvFilename: 'Nikodem_Reszka_CV_PL.pdf',
       altCvHref: './cv/Nikodem_Reszka_CV_EN.pdf',
       altCvFilename: 'Nikodem_Reszka_CV_EN.pdf',
       altCvLabel: 'CV (EN)',
+      githubLabel: 'GitHub',
     },
-    rail: {
-      heading: 'Filtry',
-      toggleLabel: 'Filtry',
+    hero: {
+      displayTitle: 'Nikodem Reszka',
+      thesis:
+        'Fullstack developer — systemy grafów finansowych, backendy FastAPI i symulacje w czasie rzeczywistym.',
+      proofLine: '1,5+ roku w zespołach komercyjnych (Ambii) · WSB Merito i UG · Trójmiasto / Zdalnie',
+      profileBtn: 'Profil i bio',
+      interactHint: 'Wybierz węzeł, aby zobaczyć szczegóły · Przeciągaj lub powiększaj',
+    },
+    lenses: {
+      ariaLabel: 'Filtruj topologię po kategorii',
       categories: {
         all: 'Wszystko',
-        commercial: 'Doświadczenie',
+        commercial: 'Praca',
         project: 'Projekty',
-        education: 'Studia i kursy',
+        education: 'Edukacja',
       },
-      timelineLabel: 'Oś czasu',
-      skillsLabel: 'Technologia',
-      entitiesLabel: 'Lista',
+      legendWork: 'Okrąg: Praca',
+      legendProject: 'Hex: Projekty',
+      legendStudy: 'Romb: Edukacja',
       resetLabel: 'Resetuj filtry',
+      announcedPrefix: 'Widoczne pozycje:',
     },
     graphHud: {
-      canvasAria: 'Interaktywna mapa doświadczenia, studiów i projektów',
-      scatter: 'Rozrzuć',
-      fit: 'Dopasuj',
+      canvasAria: 'Interaktywna topologia doświadczenia, studiów i projektów',
+      keyboardHint: 'Węzły dostępne klawiszami Tab oraz strzałkami',
+      scatter: 'Przelosuj',
+      fit: 'Resetuj widok',
       zoomInAria: 'Przybliż',
       zoomOutAria: 'Oddal',
     },
@@ -1028,11 +1089,16 @@ export const WORKBENCH_COPY: Record<Locale, WorkbenchCopy> = {
         { label: 'Dyplom zawodowy', value: '98% (INF.03: 99%, INF.04: 96%)' },
         { label: 'Języki i uprawnienia', value: 'Angielski C1 · Kat. B' },
       ],
-      backToSubject: 'Wróć do profilu',
+      backToSubject: 'Profil ogólny',
+      closeDrawerAria: 'Zamknij szczegóły',
+      labContextBtn: 'O projekcie',
     },
     table: {
+      title: 'CV i projekty',
       caption: 'Doświadczenie, projekty, edukacja i szkolenia',
-      summaryLead: 'Kliknij wiersz, aby zobaczyć szczegóły.',
+      summaryLead:
+        'Pełne zestawienie pracy zespołowej, studiów i repozytoriów. Kliknij wiersz, aby rozwinąć szczegóły.',
+      skillsLabel: 'Filtr technologii',
       cols: {
         code: 'Typ',
         name: 'Pozycja',
@@ -1044,6 +1110,7 @@ export const WORKBENCH_COPY: Record<Locale, WorkbenchCopy> = {
       cvEnLabel: 'CV po angielsku (PDF)',
       cvPlLabel: 'CV po polsku (PDF)',
       emptyNotice: 'Brak wyników dla wybranych filtrów.',
+      footerSignature: 'Nikodem Reszka · Rumia, Polska',
     },
     palette: {
       title: 'Szukaj',
@@ -1066,24 +1133,18 @@ export const WORKBENCH_COPY: Record<Locale, WorkbenchCopy> = {
       copyFailure: 'Błąd kopiowania',
       copyEmailAria: 'Kopiuj adres e-mail n.reszkax@gmail.com',
     },
-    statusBar: {
-      entitiesUnit: 'pozycji',
-      signature: 'Nikodem Reszka · Rumia, Polska',
-    },
   },
 };
 
 export function isEntityVisibleByFilters(
   entity: GraphEntity,
-  category: 'all' | 'commercial' | 'project' | 'education',
-  maxYear: number,
+  category: CategoryLens,
   selectedSkill: string | null
 ): boolean {
   if (entity.id === 'subject') return true;
   if (category !== 'all') {
     if (entity.category !== category) return false;
   }
-  if (entity.yearStart > maxYear) return false;
   if (selectedSkill && !entity.skills.includes(selectedSkill)) return false;
   return true;
 }

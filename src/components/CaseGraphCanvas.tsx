@@ -193,6 +193,7 @@ export function CaseGraphCanvas({
 }: CaseGraphCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const zoomReadoutRef = useRef<HTMLSpanElement | null>(null);
+  const lensBtnRefs = useRef<Partial<Record<CategoryLens, HTMLButtonElement | null>>>({});
 
   const sizeRef = useRef<{ w: number; h: number }>({ w: 1200, h: 780 });
   const prevRectRef = useRef<{ w: number; h: number }>({ w: 0, h: 0 });
@@ -253,7 +254,7 @@ export function CaseGraphCanvas({
   });
 
   const touchStateRef = useRef<{
-    mode: 'none' | 'node' | 'pan' | 'pinch';
+    mode: 'none' | 'node' | 'pan' | 'pinch' | 'pan-or-swipe' | 'yield';
     nodeId: string | null;
     offsetX: number;
     offsetY: number;
@@ -1314,6 +1315,7 @@ export function CaseGraphCanvas({
       const now = performance.now();
 
       if (e.touches.length >= 2) {
+        canvas.dataset.swipeAllow = '0';
         const p0 = getLocalPoint(e.touches[0].clientX, e.touches[0].clientY);
         const p1 = getLocalPoint(e.touches[1].clientX, e.touches[1].clientY);
         const dist = Math.max(8, Math.hypot(p1.sx - p0.sx, p1.sy - p0.sy));
@@ -1354,8 +1356,19 @@ export function CaseGraphCanvas({
           ts.nodeId = hit.id;
           ts.offsetX = wx - hit.x;
           ts.offsetY = wy - hit.y;
+          canvas.dataset.swipeAllow = '0';
         } else {
-          ts.mode = 'pan';
+          const isMobile = window.innerWidth <= 900;
+          const clientX = e.touches[0].clientX;
+          const isEdge = clientX <= 36 || clientX >= window.innerWidth - 36;
+          const atFitZoom = cameraRef.current.zoom <= computeFitCamera(false).zoom + 0.045;
+          if (isMobile && (isEdge || atFitZoom)) {
+            ts.mode = 'pan-or-swipe';
+            canvas.dataset.swipeAllow = '1';
+          } else {
+            ts.mode = 'pan';
+            canvas.dataset.swipeAllow = '0';
+          }
           ts.nodeId = null;
         }
       }
@@ -1367,6 +1380,7 @@ export function CaseGraphCanvas({
       const now = performance.now();
 
       if (e.touches.length >= 2) {
+        canvas.dataset.swipeAllow = '0';
         const p0 = getLocalPoint(e.touches[0].clientX, e.touches[0].clientY);
         const p1 = getLocalPoint(e.touches[1].clientX, e.touches[1].clientY);
         const dist = Math.max(8, Math.hypot(p1.sx - p0.sx, p1.sy - p0.sy));
@@ -1417,6 +1431,25 @@ export function CaseGraphCanvas({
       if (e.touches.length === 1) {
         const { sx, sy } = getLocalPoint(e.touches[0].clientX, e.touches[0].clientY);
         const dt = Math.max(4, now - ts.lastTime);
+
+        if (ts.mode === 'yield') {
+          return;
+        }
+
+        if (ts.mode === 'pan-or-swipe') {
+          const dxTotal = sx - ts.startX;
+          const dyTotal = sy - ts.startY;
+          if (Math.hypot(dxTotal, dyTotal) < 8) {
+            return;
+          }
+          if (Math.abs(dxTotal) > Math.abs(dyTotal) * 1.15) {
+            ts.mode = 'yield';
+            ts.moved = true;
+            return;
+          }
+          ts.mode = 'pan';
+          canvas.dataset.swipeAllow = '0';
+        }
 
         if (ts.mode === 'pan') {
           if (!ts.moved && Math.hypot(sx - ts.startX, sy - ts.startY) < 6) {
@@ -1539,7 +1572,9 @@ export function CaseGraphCanvas({
               onSelectEntityRef.current(ts.nodeId);
             }
           }
-        } else if (ts.mode === 'pan') {
+        } else if (ts.mode === 'yield') {
+          // App handles horizontal tab swipe across mobile viewports
+        } else if (ts.mode === 'pan' || ts.mode === 'pan-or-swipe') {
           if (!ts.moved && !ts.becamePinch) {
             const prevTap = lastTapRef.current;
             if (
@@ -1808,6 +1843,27 @@ export function CaseGraphCanvas({
     [visibleIds]
   );
 
+  const panNodeIntoView = useCallback(
+    (nodeId: string) => {
+      const node = nodesRef.current.find((n) => n.id === nodeId);
+      if (!node) return;
+      const { w, h } = sizeRef.current;
+      if (w <= 0 || h <= 0) return;
+      const { simW, simH } = getSimSize(w, h);
+      const { zoom, panX, panY } = cameraRef.current;
+      const sx = w / 2 + (node.x - simW / 2) * zoom + panX;
+      const sy = h / 2 + (node.y - simH / 2) * zoom + panY;
+      if (sx < 36 || sx > w - 36 || sy < 56 || sy > h - 56) {
+        animateCameraTo({
+          zoom,
+          panX: (simW / 2 - node.x) * zoom,
+          panY: (simH / 2 - node.y) * zoom,
+        });
+      }
+    },
+    [animateCameraTo]
+  );
+
   const handleListboxFocus = () => {
     if (accessibleNodes.length === 0) return;
     const currentVisible = accessibleNodes.find((e) => e.id === selectedId);
@@ -1815,7 +1871,27 @@ export function CaseGraphCanvas({
   };
 
   const handleListboxKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
     if (accessibleNodes.length === 0) return;
+
+    if (e.shiftKey && e.key.startsWith('Arrow')) {
+      e.preventDefault();
+      onInteract();
+      cameraTargetRef.current = null;
+      panVelocityRef.current = { vx: 0, vy: 0 };
+      const step = 64;
+      const dx = e.key === 'ArrowRight' ? -step : e.key === 'ArrowLeft' ? step : 0;
+      const dy = e.key === 'ArrowDown' ? -step : e.key === 'ArrowUp' ? step : 0;
+      cameraRef.current = clampCamera({
+        zoom: cameraRef.current.zoom,
+        panX: cameraRef.current.panX + dx,
+        panY: cameraRef.current.panY + dy,
+      });
+      userInteractedRef.current = true;
+      drawCanvas();
+      return;
+    }
+
     const curId = keyboardFocusId ?? accessibleNodes[0].id;
     const curIdx = Math.max(
       0,
@@ -1834,11 +1910,26 @@ export function CaseGraphCanvas({
       e.preventDefault();
       onSelectEntity(curId);
       return;
+    } else if (e.key === '+' || e.key === '=') {
+      e.preventDefault();
+      adjustZoom(0.15);
+      return;
+    } else if (e.key === '-' || e.key === '_') {
+      e.preventDefault();
+      adjustZoom(-0.15);
+      return;
+    } else if (e.key === '0') {
+      e.preventDefault();
+      resetCamera();
+      return;
     }
     if (nextIdx >= 0) {
       e.preventDefault();
       const target = accessibleNodes[nextIdx];
-      if (target) setKeyboardFocusId(target.id);
+      if (target) {
+        setKeyboardFocusId(target.id);
+        panNodeIntoView(target.id);
+      }
     }
   };
 
@@ -1848,10 +1939,6 @@ export function CaseGraphCanvas({
       ? 'case-canvas is-hovering'
       : 'case-canvas';
 
-  const focusedKeyboardEntity = keyboardFocusId
-    ? GRAPH_ENTITIES.find((e) => e.id === keyboardFocusId) ?? null
-    : null;
-
   const lensOrder: CategoryLens[] = ['all', 'commercial', 'project', 'education'];
   const visibleRecordCount = useMemo(
     () =>
@@ -1860,6 +1947,27 @@ export function CaseGraphCanvas({
       ).length,
     [visibleIds]
   );
+
+  const handleLensGroupKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const activeEl = document.activeElement;
+    const curIdx = lensOrder.findIndex((k) => lensBtnRefs.current[k] === activeEl);
+    if (curIdx < 0) return;
+    let nextIdx = -1;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      nextIdx = (curIdx + 1) % lensOrder.length;
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      nextIdx = (curIdx - 1 + lensOrder.length) % lensOrder.length;
+    } else if (e.key === 'Home') {
+      nextIdx = 0;
+    } else if (e.key === 'End') {
+      nextIdx = lensOrder.length - 1;
+    }
+    if (nextIdx >= 0) {
+      e.preventDefault();
+      lensBtnRefs.current[lensOrder[nextIdx]]?.focus();
+    }
+  };
 
   return (
     <div className="case-stage-wrap">
@@ -1888,11 +1996,6 @@ export function CaseGraphCanvas({
         onBlur={() => setKeyboardFocusId(null)}
         onKeyDown={handleListboxKeyDown}
       >
-        <span className="graph-k11y-trigger-label">
-          {focusedKeyboardEntity
-            ? `${focusedKeyboardEntity.shortLabel[locale]} · ${focusedKeyboardEntity.code[locale]} · ${locale === 'en' ? 'Enter to open' : 'Enter — otwórz'}`
-            : copy.graphHud.keyboardHint}
-        </span>
         {accessibleNodes.map((ent) => (
           <div
             key={ent.id}
@@ -1908,13 +2011,21 @@ export function CaseGraphCanvas({
 
       {/* Compact Floating Bottom-Left Lens Bar + Geometric Legend */}
       <div className="graph-lens-dock">
-        <div className="lens-pills" role="group" aria-label={copy.lenses.ariaLabel}>
+        <div
+          className="lens-pills"
+          role="group"
+          aria-label={copy.lenses.ariaLabel}
+          onKeyDown={handleLensGroupKeyDown}
+        >
           {lensOrder.map((lensKey) => {
             const active = category === lensKey;
             const count = countCategoryRecords(lensKey);
             return (
               <button
                 key={lensKey}
+                ref={(el) => {
+                  lensBtnRefs.current[lensKey] = el;
+                }}
                 type="button"
                 className="lens-pill"
                 aria-pressed={active}

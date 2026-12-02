@@ -246,6 +246,7 @@ export function ForceGraphLab({
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const entityChipRefs = useRef<Partial<Record<string, HTMLButtonElement | null>>>({});
   const sizeRef = useRef<{ w: number; h: number }>({ w: 960, h: 620 });
   const cameraRef = useRef<{ zoom: number; panX: number; panY: number }>({
     zoom: 1,
@@ -648,7 +649,7 @@ export function ForceGraphLab({
     // 3. Weighted Circular Financial Hubs (visually distinct from career graph shapes)
     for (const node of nodes) {
       const isSelected = node.id === selected;
-      const isDimmed = isolated && !node.inCycle;
+      const isDimmed = isolated && !node.inCycle && !isSelected;
       const r = node.inCycle ? m.rCycle : m.rNormal;
       const border = node.inCycle
         ? cSignalRed
@@ -884,6 +885,29 @@ export function ForceGraphLab({
     drawCanvas();
   };
 
+  const adjustVatZoom = useCallback(
+    (delta: number) => {
+      cameraTargetRef.current = null;
+      panVelocityRef.current = { vx: 0, vy: 0 };
+      const { w, h } = sizeRef.current;
+      const cur = cameraRef.current;
+      const nextZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Number((cur.zoom + delta).toFixed(2))));
+      const nextCam =
+        nextZoom <= 1.01
+          ? { zoom: nextZoom, panX: 0, panY: 0 }
+          : zoomAnchoredAt(nextZoom, w / 2, h / 2);
+      cameraRef.current = nextCam;
+      syncDataZoom(nextZoom);
+      drawCanvas();
+    },
+    [drawCanvas, syncDataZoom, zoomAnchoredAt]
+  );
+
+  const resetVatCamera = useCallback(() => {
+    panVelocityRef.current = { vx: 0, vy: 0 };
+    animateCameraTo({ zoom: 1, panX: 0, panY: 0 });
+  }, [animateCameraTo]);
+
   const getCanvasPoint = useCallback((clientX: number, clientY: number) => {
     const rect = canvasRef.current?.getBoundingClientRect();
     if (!rect) return { x: 0, y: 0 };
@@ -935,6 +959,7 @@ export function ForceGraphLab({
       const now = performance.now();
 
       if (e.touches.length >= 2) {
+        canvas.dataset.swipeAllow = '0';
         const p0 = getCanvasPoint(e.touches[0].clientX, e.touches[0].clientY);
         const p1 = getCanvasPoint(e.touches[1].clientX, e.touches[1].clientY);
         ts.mode = 'pinch';
@@ -970,9 +995,15 @@ export function ForceGraphLab({
           ts.nodeId = hit.id;
           ts.offsetX = wpt.x - hit.x;
           ts.offsetY = wpt.y - hit.y;
+          canvas.dataset.swipeAllow = '0';
         } else {
           ts.mode = 'pan';
           ts.nodeId = null;
+          const isMobile = window.innerWidth <= 900;
+          const clientX = e.touches[0].clientX;
+          const isEdge = clientX <= 36 || clientX >= window.innerWidth - 36;
+          const atRestZoom = cameraRef.current.zoom <= 1.02;
+          canvas.dataset.swipeAllow = isMobile && (isEdge || atRestZoom) ? '1' : '0';
         }
       }
     };
@@ -983,6 +1014,7 @@ export function ForceGraphLab({
       const now = performance.now();
 
       if (e.touches.length >= 2) {
+        canvas.dataset.swipeAllow = '0';
         const p0 = getCanvasPoint(e.touches[0].clientX, e.touches[0].clientY);
         const p1 = getCanvasPoint(e.touches[1].clientX, e.touches[1].clientY);
         const dist = Math.max(8, Math.hypot(p1.x - p0.x, p1.y - p0.y));
@@ -1033,6 +1065,16 @@ export function ForceGraphLab({
           if (!ts.moved && Math.hypot(pt.x - ts.startX, pt.y - ts.startY) < 6) {
             return;
           }
+          if (
+            canvas.dataset.swipeAllow === '1' &&
+            cameraRef.current.zoom > 1.02 &&
+            Math.abs(pt.x - ts.startX) > Math.abs(pt.y - ts.startY) * 1.15
+          ) {
+            ts.lastX = pt.x;
+            ts.lastY = pt.y;
+            ts.lastTime = now;
+            return;
+          }
           ts.moved = true;
           if (cameraRef.current.zoom <= 1.02) {
             ts.lastX = pt.x;
@@ -1040,6 +1082,7 @@ export function ForceGraphLab({
             ts.lastTime = now;
             return;
           }
+          canvas.dataset.swipeAllow = '0';
           const dx = pt.x - ts.lastX;
           const dy = pt.y - ts.lastY;
           cameraRef.current = clampCamera({
@@ -1321,12 +1364,16 @@ export function ForceGraphLab({
     }
   };
 
-  const switchTab = (nextTab: LabTab) => {
-    if (nextTab === tab) return;
+  const resetTabCameraState = () => {
     cameraTargetRef.current = null;
     panVelocityRef.current = { vx: 0, vy: 0 };
     cameraRef.current = { zoom: 1, panX: 0, panY: 0 };
     zoomPctRef.current = -1;
+  };
+
+  const switchTab = (nextTab: LabTab) => {
+    if (nextTab === tab) return;
+    resetTabCameraState();
     const doc = document as Document & {
       startViewTransition?: (cb: () => void) => { finished: Promise<void> };
     };
@@ -1347,6 +1394,7 @@ export function ForceGraphLab({
   const tabButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const handleTabKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
     const idx = tabOrder.indexOf(tab);
     let nextIdx = -1;
     if (e.key === 'ArrowRight') nextIdx = (idx + 1) % tabOrder.length;
@@ -1356,8 +1404,72 @@ export function ForceGraphLab({
     if (nextIdx >= 0) {
       e.preventDefault();
       const targetTab = tabOrder[nextIdx];
+      resetTabCameraState();
       setTab(targetTab);
       requestAnimationFrame(() => tabButtonRefs.current[nextIdx]?.focus());
+    }
+  };
+
+  const handleCanvasKeyDown = (e: React.KeyboardEvent<HTMLCanvasElement>) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const curIdx = Math.max(
+      0,
+      ENTITIES.findIndex((item) => item.id === selectedId)
+    );
+    let nextIdx = -1;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      nextIdx = (curIdx + 1) % ENTITIES.length;
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      nextIdx = (curIdx - 1 + ENTITIES.length) % ENTITIES.length;
+    } else if (e.key === 'Home') {
+      nextIdx = 0;
+    } else if (e.key === 'End') {
+      nextIdx = ENTITIES.length - 1;
+    } else if (e.key === 'Enter' || e.key === ' ' || e.key.toLowerCase() === 'l') {
+      e.preventDefault();
+      setIsolateLoop((v) => !v);
+      return;
+    } else if (e.key.toLowerCase() === 'r') {
+      e.preventDefault();
+      scatterNodes();
+      return;
+    } else if (e.key === '+' || e.key === '=') {
+      e.preventDefault();
+      adjustVatZoom(0.2);
+      return;
+    } else if (e.key === '-' || e.key === '_') {
+      e.preventDefault();
+      adjustVatZoom(-0.2);
+      return;
+    } else if (e.key === '0') {
+      e.preventDefault();
+      resetVatCamera();
+      return;
+    }
+    if (nextIdx >= 0) {
+      e.preventDefault();
+      setSelectedId(ENTITIES[nextIdx].id);
+    }
+  };
+
+  const handleEntityStripKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const activeEl = document.activeElement;
+    const curIdx = ENTITIES.findIndex((ent) => entityChipRefs.current[ent.id] === activeEl);
+    if (curIdx < 0) return;
+    let nextIdx = -1;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      nextIdx = (curIdx + 1) % ENTITIES.length;
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      nextIdx = (curIdx - 1 + ENTITIES.length) % ENTITIES.length;
+    } else if (e.key === 'Home') {
+      nextIdx = 0;
+    } else if (e.key === 'End') {
+      nextIdx = ENTITIES.length - 1;
+    }
+    if (nextIdx >= 0) {
+      e.preventDefault();
+      entityChipRefs.current[ENTITIES[nextIdx].id]?.focus();
     }
   };
 
@@ -1386,7 +1498,8 @@ export function ForceGraphLab({
               tabIndex={tab === 'graph' ? 0 : -1}
               onClick={() => switchTab('graph')}
             >
-              {locale === 'en' ? 'Flow Graph' : 'Graf przepływów'}
+              <span className="tab-label-full">{locale === 'en' ? 'Flow Graph' : 'Graf przepływów'}</span>
+              <span className="tab-label-compact">{locale === 'en' ? 'Graph' : 'Graf'}</span>
             </button>
             <button
               id="vat-tab-ledger"
@@ -1475,6 +1588,8 @@ export function ForceGraphLab({
             <canvas
               ref={canvasRef}
               className={draggingId ? 'force-canvas dragging' : 'force-canvas'}
+              tabIndex={0}
+              onKeyDown={handleCanvasKeyDown}
               onPointerDown={handlePointerDown}
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
@@ -1482,34 +1597,45 @@ export function ForceGraphLab({
               onLostPointerCapture={handlePointerUp}
               aria-label={
                 locale === 'en'
-                  ? 'Interactive financial turnover graph; drag nodes or select entities below'
-                  : 'Interaktywny graf przepływów finansowych; przeciągaj węzły lub wybierz podmiot poniżej'
+                  ? 'Interactive financial turnover graph; drag nodes, or use arrow keys to cycle entities, Space to toggle loop, +/- to zoom, and 0 to reset'
+                  : 'Interaktywny graf przepływów finansowych; przeciągaj węzły lub użyj strzałek do wyboru podmiotu, Spacji do przełączenia pętli, +/- do zoomu i 0 do resetu'
               }
             />
 
             <div className="vat-bottom-dock">
-              <div className="entity-strip">
+              <div
+                className="entity-strip"
+                role="group"
+                aria-label={locale === 'en' ? 'Entities' : 'Podmioty'}
+                onKeyDown={handleEntityStripKeyDown}
+              >
                 {ENTITIES.map((ent) => (
                   <button
                     key={ent.id}
+                    ref={(el) => {
+                      entityChipRefs.current[ent.id] = el;
+                    }}
                     type="button"
                     className={ent.inCycle ? 'entity-chip cycle' : 'entity-chip'}
                     aria-pressed={ent.id === selectedId}
                     onClick={() => setSelectedId(ent.id)}
                   >
-                    {ent.id} · {ent.code}
+                    <span className="entity-chip-dot" aria-hidden="true" />
+                    <span className="entity-chip-id">{ent.id}</span>
+                    <span className="entity-chip-sep" aria-hidden="true"> · </span>
+                    <span className="entity-chip-code">{ent.code}</span>
                   </button>
                 ))}
               </div>
 
               <div className="specimen-readout">
-                <div>
+                <div className="specimen-readout-main">
                   <span className="specimen-inspector-title">
                     {selectedEntity.id}: {selectedEntity.name}
                   </span>
                   <span className="specimen-inspector-meta tabular">
-                    {' '}
-                    · {selectedEntity.role[locale]} · {selectedEntity.turnoverPln}
+                    <span className="specimen-meta-sep" aria-hidden="true"> · </span>
+                    {selectedEntity.role[locale]} · {selectedEntity.turnoverPln}
                   </span>
                 </div>
                 <span
@@ -1533,7 +1659,16 @@ export function ForceGraphLab({
         {tab === 'ledger' && (
           <div className="vat-editorial-scroll">
             <div className="vat-editorial-card">
-              <div className="ledger-table-wrap">
+              <div
+                className="ledger-table-wrap"
+                role="region"
+                tabIndex={0}
+                aria-label={
+                  locale === 'en'
+                    ? 'Sample invoice flows modeling a VAT carousel loop'
+                    : 'Przykładowe przepływy faktur modelujące pętlę VAT'
+                }
+              >
                 <table className="ledger-table">
                   <caption className="sr-only">
                     {locale === 'en'
@@ -1595,7 +1730,16 @@ export function ForceGraphLab({
         {tab === 'schema' && (
           <div className="vat-editorial-scroll">
             <div className="vat-editorial-card">
-              <div className="schema-wrap">
+              <div
+                className="schema-wrap"
+                role="region"
+                tabIndex={0}
+                aria-label={
+                  locale === 'en'
+                    ? 'FastAPI and Pydantic cycle response schema'
+                    : 'Schemat FastAPI i Pydantic dla wykrywania cykli'
+                }
+              >
                 <pre className="schema-pre">
                   <code>{PYDANTIC_SNIPPET}</code>
                 </pre>

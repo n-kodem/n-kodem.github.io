@@ -41,6 +41,8 @@ export function CommandPalette({
 }: CommandPaletteProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const executedActionRef = useRef<boolean>(false);
   const titleId = useId();
   const listboxId = useId();
   const [query, setQuery] = useState('');
@@ -51,12 +53,17 @@ export function CommandPalette({
     if (!dialog) return;
 
     if (open) {
+      if (!dialog.open) {
+        previousFocusRef.current =
+          document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        executedActionRef.current = false;
+      }
       setQuery('');
       setActiveIndex(0);
       if (!dialog.open) {
         dialog.showModal();
       }
-      requestAnimationFrame(() => inputRef.current?.focus());
+      requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
     } else if (dialog.open) {
       dialog.close();
     }
@@ -69,6 +76,12 @@ export function CommandPalette({
     const handleClose = () => {
       dialog.returnValue = '';
       onClose();
+      const shouldRestore = !executedActionRef.current;
+      const prevEl = previousFocusRef.current;
+      previousFocusRef.current = null;
+      if (shouldRestore && prevEl && prevEl.isConnected) {
+        requestAnimationFrame(() => prevEl.focus({ preventScroll: true }));
+      }
     };
     dialog.addEventListener('close', handleClose);
 
@@ -208,6 +221,7 @@ export function CommandPalette({
   }, [open, activeIndex, filtered]);
 
   const executeItem = (item: CommandItem) => {
+    executedActionRef.current = true;
     if (dialogRef.current?.open) {
       dialogRef.current.close();
     }
@@ -222,6 +236,18 @@ export function CommandPalette({
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       if (filtered.length > 0) setActiveIndex((i) => (i - 1 + filtered.length) % filtered.length);
+    } else if (e.key === 'PageDown') {
+      e.preventDefault();
+      if (filtered.length > 0) setActiveIndex((i) => Math.min(filtered.length - 1, i + 5));
+    } else if (e.key === 'PageUp') {
+      e.preventDefault();
+      if (filtered.length > 0) setActiveIndex((i) => Math.max(0, i - 5));
+    } else if (e.key === 'Home' && query === '' && filtered.length > 0) {
+      e.preventDefault();
+      setActiveIndex(0);
+    } else if (e.key === 'End' && query === '' && filtered.length > 0) {
+      e.preventDefault();
+      setActiveIndex(filtered.length - 1);
     } else if (e.key === 'Enter' && filtered[activeIndex]) {
       e.preventDefault();
       executeItem(filtered[activeIndex]);
@@ -289,6 +315,7 @@ export function CommandPalette({
                   id={`cmd-opt-${item.id}`}
                   type="button"
                   role="option"
+                  tabIndex={-1}
                   aria-selected={idx === activeIndex}
                   className={idx === activeIndex ? 'palette-item is-active' : 'palette-item'}
                   onMouseEnter={() => setActiveIndex(idx)}

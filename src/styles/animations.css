@@ -1,6 +1,39 @@
 /* Motion layer: View Transitions, drawer/sheet entry, and command palette @starting-style */
 
 @media (prefers-reduced-motion: no-preference) {
+  ::view-transition-group(site-masthead) {
+    z-index: 20;
+    animation: none;
+  }
+
+  ::view-transition-old(site-masthead) {
+    display: none;
+  }
+
+  ::view-transition-new(site-masthead) {
+    animation: none;
+  }
+
+  ::view-transition-group(tab-indicator) {
+    z-index: 21;
+    animation-duration: 210ms;
+    animation-timing-function: var(--ease-out);
+  }
+
+  ::view-transition-old(tab-indicator) {
+    display: none;
+  }
+
+  ::view-transition-new(tab-indicator) {
+    animation: none;
+    width: 100%;
+    height: 100%;
+  }
+
+  ::view-transition-group(workspace-stage) {
+    z-index: 1;
+  }
+
   ::view-transition-old(workspace-stage),
   ::view-transition-new(workspace-stage),
   ::view-transition-old(vat-stage),
@@ -9,17 +42,29 @@
     animation-timing-function: var(--ease-out);
   }
 
-  .inspector-backdrop {
-    animation: backdrop-fade-in 180ms var(--ease-out);
+  html[data-nav-dir='next']::view-transition-old(workspace-stage) {
+    animation-name: stage-slide-out-left;
   }
 
-  .dossier-drawer {
-    animation: drawer-slide-in 220ms var(--ease-out);
+  html[data-nav-dir='next']::view-transition-new(workspace-stage) {
+    animation-name: stage-slide-in-right;
   }
 
-  @media (max-width: 900px) {
+  html[data-nav-dir='prev']::view-transition-old(workspace-stage) {
+    animation-name: stage-slide-out-right;
+  }
+
+  html[data-nav-dir='prev']::view-transition-new(workspace-stage) {
+    animation-name: stage-slide-in-left;
+  }
+
+  @media (min-width: 901px) {
+    .inspector-backdrop {
+      animation: backdrop-fade-in 180ms var(--ease-out);
+    }
+
     .dossier-drawer {
-      animation: sheet-rise-in 240ms var(--ease-out);
+      animation: drawer-slide-in 220ms var(--ease-out);
     }
   }
 
@@ -44,6 +89,50 @@
   }
 }
 
+@keyframes stage-slide-out-left {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-22px);
+  }
+}
+
+@keyframes stage-slide-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(22px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes stage-slide-out-right {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(22px);
+  }
+}
+
+@keyframes stage-slide-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(-22px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
 @keyframes backdrop-fade-in {
   from {
     opacity: 0;
@@ -64,22 +153,16 @@
   }
 }
 
-@keyframes sheet-rise-in {
-  from {
-    opacity: 0;
-    transform: translateY(28px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),
   ::view-transition-old(*),
   ::view-transition-new(*) {
     animation: none !important;
+  }
+
+  .dossier-drawer,
+  .inspector-backdrop {
+    transition: none !important;
   }
 
   .btn:active,

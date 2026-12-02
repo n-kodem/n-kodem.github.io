@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
   GRAPH_ENTITIES,
   SKILL_FILTERS,
@@ -51,6 +51,8 @@ export function DossierTableView({
 }: DossierTableViewProps) {
   const captionId = useId();
   const tableRegionRef = useRef<HTMLDivElement | null>(null);
+  const lensBtnRefs = useRef<Partial<Record<CategoryLens, HTMLButtonElement | null>>>({});
+  const rowTriggerRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const [canScrollX, setCanScrollX] = useState(false);
   const [sortKey, setSortKey] = useState<SortKey>('period');
   const [sortDir, setSortDir] = useState<SortDir>('descending');
@@ -125,6 +127,49 @@ export function DossierTableView({
   const lensOrder: CategoryLens[] = ['all', 'commercial', 'project', 'education'];
   const isFiltered = category !== 'all' || selectedSkill !== null;
 
+  const handleLensGroupKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const activeEl = document.activeElement;
+    const curIdx = lensOrder.findIndex((k) => lensBtnRefs.current[k] === activeEl);
+    if (curIdx < 0) return;
+    let nextIdx = -1;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      nextIdx = (curIdx + 1) % lensOrder.length;
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      nextIdx = (curIdx - 1 + lensOrder.length) % lensOrder.length;
+    } else if (e.key === 'Home') {
+      nextIdx = 0;
+    } else if (e.key === 'End') {
+      nextIdx = lensOrder.length - 1;
+    }
+    if (nextIdx >= 0) {
+      e.preventDefault();
+      lensBtnRefs.current[lensOrder[nextIdx]]?.focus();
+    }
+  };
+
+  const handleRowKeyDown = (e: KeyboardEvent<HTMLButtonElement>, rowIdx: number) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || rows.length === 0) return;
+    let targetIdx = -1;
+    if (e.key === 'ArrowDown') {
+      targetIdx = (rowIdx + 1) % rows.length;
+    } else if (e.key === 'ArrowUp') {
+      targetIdx = (rowIdx - 1 + rows.length) % rows.length;
+    } else if (e.key === 'Home') {
+      targetIdx = 0;
+    } else if (e.key === 'End') {
+      targetIdx = rows.length - 1;
+    } else if (e.key === 'Escape' && expandedId !== null) {
+      e.preventDefault();
+      setExpandedId(null);
+      return;
+    }
+    if (targetIdx >= 0) {
+      e.preventDefault();
+      rowTriggerRefs.current[rows[targetIdx].id]?.focus();
+    }
+  };
+
   return (
     <div className="dossier-table-stage">
       <header className="dossier-editorial-head">
@@ -139,12 +184,20 @@ export function DossierTableView({
         <p className="dossier-stage-lead">{copy.table.summaryLead}</p>
 
         <div className="dossier-inline-filters">
-          <div className="lens-pills" role="group" aria-label={copy.lenses.ariaLabel}>
+          <div
+            className="lens-pills"
+            role="group"
+            aria-label={copy.lenses.ariaLabel}
+            onKeyDown={handleLensGroupKeyDown}
+          >
             {lensOrder.map((lensKey) => {
               const active = category === lensKey;
               return (
                 <button
                   key={lensKey}
+                  ref={(el) => {
+                    lensBtnRefs.current[lensKey] = el;
+                  }}
                   type="button"
                   className="lens-pill"
                   aria-pressed={active}
@@ -241,7 +294,7 @@ export function DossierTableView({
                 </td>
               </tr>
             ) : (
-              rows.map((ent) => {
+              rows.map((ent, rowIdx) => {
                 const isExpanded = expandedId === ent.id;
                 const hasRowActions = Boolean(
                   ent.launchView === 'vat' ||
@@ -263,10 +316,14 @@ export function DossierTableView({
                       </th>
                       <td data-label={copy.table.cols.name}>
                         <button
+                          ref={(el) => {
+                            rowTriggerRefs.current[ent.id] = el;
+                          }}
                           type="button"
                           className="table-entity-trigger"
                           aria-expanded={isExpanded}
                           aria-controls={isExpanded ? `table-detail-${ent.id}` : undefined}
+                          onKeyDown={(e) => handleRowKeyDown(e, rowIdx)}
                           onClick={(e) => {
                             e.stopPropagation();
                             handleRowClick(ent.id);
@@ -295,7 +352,18 @@ export function DossierTableView({
                     </tr>
 
                     {isExpanded && (
-                      <tr id={`table-detail-${ent.id}`} className="table-detail-row">
+                      <tr
+                        id={`table-detail-${ent.id}`}
+                        className="table-detail-row"
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setExpandedId(null);
+                            rowTriggerRefs.current[ent.id]?.focus({ preventScroll: true });
+                          }
+                        }}
+                      >
                         <td colSpan={4} className="table-detail-cell">
                           <div className="table-detail-body" onClick={(e) => e.stopPropagation()}>
                             <div className="table-detail-story">

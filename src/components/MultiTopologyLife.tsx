@@ -45,6 +45,8 @@ export function MultiTopologyLife({
   const [canvasFocused, setCanvasFocused] = useState<boolean>(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const pointerDownTimeRef = useRef<number>(0);
+  const topoBtnRefs = useRef<Partial<Record<GridTopology, HTMLButtonElement | null>>>({});
   const specRef = useRef<TopologySpec | null>(null);
   const gridRef = useRef<Uint8Array>(new Uint8Array(0));
   const undoRef = useRef<{ grid: Uint8Array; generation: number } | null>(null);
@@ -308,6 +310,10 @@ export function MultiTopologyLife({
   };
 
   const handleCanvasKeyDown = (e: KeyboardEvent<HTMLCanvasElement>) => {
+    if (e.altKey) return;
+    const isUndoZ = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z';
+    if ((e.ctrlKey || e.metaKey) && !isUndoZ) return;
+
     const spec = specRef.current;
     if (!spec) return;
     const cur = cursorIdxRef.current;
@@ -344,6 +350,33 @@ export function MultiTopologyLife({
     } else if (e.key.toLowerCase() === 'c') {
       e.preventDefault();
       clearBoard();
+    } else if (e.key.toLowerCase() === 'u' || isUndoZ) {
+      if (undoRef.current) {
+        e.preventDefault();
+        undoClear();
+      }
+    }
+  };
+
+  const topoOrder: GridTopology[] = ['square', 'hex', 'triangle'];
+  const handleTopologyKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const activeEl = document.activeElement;
+    const curIdx = topoOrder.findIndex((t) => topoBtnRefs.current[t] === activeEl);
+    if (curIdx < 0) return;
+    let nextIdx = -1;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      nextIdx = (curIdx + 1) % topoOrder.length;
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      nextIdx = (curIdx - 1 + topoOrder.length) % topoOrder.length;
+    } else if (e.key === 'Home') {
+      nextIdx = 0;
+    } else if (e.key === 'End') {
+      nextIdx = topoOrder.length - 1;
+    }
+    if (nextIdx >= 0) {
+      e.preventDefault();
+      topoBtnRefs.current[topoOrder[nextIdx]]?.focus();
     }
   };
 
@@ -353,10 +386,25 @@ export function MultiTopologyLife({
         ref={canvasRef}
         className="gol-canvas-full"
         tabIndex={0}
-        onFocus={() => setCanvasFocused(true)}
+        onFocus={() => {
+          if (performance.now() - pointerDownTimeRef.current > 180) {
+            setCanvasFocused(true);
+          }
+        }}
         onBlur={() => setCanvasFocused(false)}
         onKeyDown={handleCanvasKeyDown}
         onPointerDown={(e) => {
+          pointerDownTimeRef.current = performance.now();
+          const isMobileEdgeTouch =
+            e.pointerType === 'touch' &&
+            window.innerWidth <= 900 &&
+            (e.clientX <= 36 || e.clientX >= window.innerWidth - 36);
+          if (isMobileEdgeTouch) {
+            e.currentTarget.dataset.swipeAllow = '1';
+            drawingRef.current = { active: false, lastPt: null };
+            return;
+          }
+          e.currentTarget.dataset.swipeAllow = '0';
           drawingRef.current = { active: true, lastPt: null };
           e.currentTarget.setPointerCapture(e.pointerId);
           paintStroke(e.clientX, e.clientY);
@@ -379,37 +427,43 @@ export function MultiTopologyLife({
         }
       />
 
-      <div className="gol-telemetry-pill mono tabular">
-        <span>{topology.toUpperCase()}</span>
-        <span>·</span>
-        <span>{ruleLabel}</span>
-        <span>·</span>
-        <span>
-          {locale === 'en' ? 'Gen' : 'Gen'} {generation}
-        </span>
-        <span>·</span>
-        <span>
-          {aliveCount} {locale === 'en' ? 'alive' : 'żywych'}
-        </span>
-      </div>
+      <div className="gol-top-bar">
+        <div className="gol-telemetry-pill mono tabular">
+          <span>{topology.toUpperCase()}</span>
+          <span>·</span>
+          <span>{ruleLabel}</span>
+          <span>·</span>
+          <span>
+            {locale === 'en' ? 'Gen' : 'Gen'} {generation}
+          </span>
+          <span>·</span>
+          <span>
+            {aliveCount} {locale === 'en' ? 'alive' : 'żywych'}
+          </span>
+        </div>
 
-      {onOpenContext && (
-        <button
-          type="button"
-          className="gol-context-btn btn btn-compact"
-          onClick={onOpenContext}
-        >
-          {copy.inspector.labContextBtn}
-        </button>
-      )}
+        {onOpenContext && (
+          <button
+            type="button"
+            className="gol-context-btn btn btn-compact"
+            onClick={onOpenContext}
+          >
+            {copy.inspector.labContextBtn}
+          </button>
+        )}
+      </div>
 
       <div className="gol-floating-dock">
         <div
           className="segmented"
           role="group"
           aria-label={locale === 'en' ? 'Grid topology' : 'Topologia siatki'}
+          onKeyDown={handleTopologyKeyDown}
         >
           <button
+            ref={(el) => {
+              topoBtnRefs.current.square = el;
+            }}
             type="button"
             aria-pressed={topology === 'square'}
             onClick={() => setTopology('square')}
@@ -417,6 +471,9 @@ export function MultiTopologyLife({
             {locale === 'en' ? 'Square' : 'Kwadrat'}
           </button>
           <button
+            ref={(el) => {
+              topoBtnRefs.current.hex = el;
+            }}
             type="button"
             aria-pressed={topology === 'hex'}
             onClick={() => setTopology('hex')}
@@ -424,6 +481,9 @@ export function MultiTopologyLife({
             Hex
           </button>
           <button
+            ref={(el) => {
+              topoBtnRefs.current.triangle = el;
+            }}
             type="button"
             aria-pressed={topology === 'triangle'}
             onClick={() => setTopology('triangle')}
@@ -474,7 +534,7 @@ export function MultiTopologyLife({
             <option value="quadlife">QuadLife (4)</option>
           </select>
 
-          <label className="gol-speed-label mono">
+          <label className="gol-speed-label mono" data-swipe-ignore="true">
             <input
               type="range"
               className="gol-speed-slider"

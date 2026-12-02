@@ -1,7 +1,18 @@
-import { useRef, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type RefObject } from 'react';
 import type { Locale, WorkbenchCopy, WorkspaceView } from '../data/graphModel';
 import type { ResolvedTheme } from '../hooks/useTheme';
 import { ArrowUpRightIcon, DownloadIcon, GitHubIcon, MoonIcon, SearchIcon, SunIcon } from './Icons';
+
+export interface TabIndicatorHandle {
+  scrub: (
+    fromView: WorkspaceView,
+    toView: WorkspaceView | null,
+    progress: number,
+    previewCommit: boolean,
+    boundarySide?: 'start' | 'end'
+  ) => void;
+  reset: (animate?: boolean) => void;
+}
 
 interface WorkspaceBarProps {
   locale: Locale;
@@ -11,6 +22,7 @@ interface WorkspaceBarProps {
   activeView: WorkspaceView;
   onSelectView: (view: WorkspaceView) => void;
   onOpenPalette: () => void;
+  indicatorHandleRef?: RefObject<TabIndicatorHandle | null>;
   copy: WorkbenchCopy;
 }
 
@@ -22,15 +34,121 @@ export function WorkspaceBar({
   activeView,
   onSelectView,
   onOpenPalette,
+  indicatorHandleRef,
   copy,
 }: WorkspaceBarProps) {
   const themeLabel =
     resolvedTheme === 'dark' ? copy.bar.themeToLight : copy.bar.themeToDark;
+  const tabsRef = useRef<HTMLDivElement | null>(null);
+  const indicatorRef = useRef<HTMLSpanElement | null>(null);
   const tabRefs = useRef<Partial<Record<WorkspaceView, HTMLButtonElement | null>>>({});
+  const activeViewRef = useRef<WorkspaceView>(activeView);
+  const mountedRef = useRef<boolean>(false);
+  activeViewRef.current = activeView;
+
+  const clearPreviewAttrs = () => {
+    for (const el of Object.values(tabRefs.current)) {
+      if (!el) continue;
+      el.removeAttribute('data-swipe-preview');
+      el.removeAttribute('data-swipe-soft');
+    }
+  };
+
+  const measureAndPlace = (view: WorkspaceView, animate: boolean) => {
+    const tabEl = tabRefs.current[view];
+    const indEl = indicatorRef.current;
+    if (!tabEl || !indEl) return;
+    const left = tabEl.offsetLeft;
+    const width = tabEl.offsetWidth;
+    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    indEl.style.transition =
+      animate && !prefersReduced ? 'transform 220ms cubic-bezier(0.23, 1, 0.32, 1)' : 'none';
+    indEl.style.transform = `translate3d(${left.toFixed(1)}px, 0, 0) scaleX(${width.toFixed(1)})`;
+    indEl.style.opacity = '1';
+  };
+
+  useLayoutEffect(() => {
+    clearPreviewAttrs();
+    const hasVt =
+      typeof (document as Document & { startViewTransition?: unknown }).startViewTransition ===
+      'function';
+    measureAndPlace(activeView, mountedRef.current && !hasVt);
+    mountedRef.current = true;
+  }, [activeView, locale]);
+
+  useEffect(() => {
+    const syncStatic = () => measureAndPlace(activeViewRef.current, false);
+    const tabsEl = tabsRef.current;
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncStatic) : null;
+    if (ro && tabsEl) {
+      ro.observe(tabsEl);
+      for (const el of Object.values(tabRefs.current)) {
+        if (el) ro.observe(el);
+      }
+    }
+    window.addEventListener('resize', syncStatic);
+    let disposed = false;
+    document.fonts?.ready?.then(() => {
+      if (!disposed) syncStatic();
+    });
+
+    const handle: TabIndicatorHandle = {
+      scrub: (fromView, toView, progress, previewCommit, boundarySide) => {
+        const fromEl = tabRefs.current[fromView];
+        const indEl = indicatorRef.current;
+        if (!fromEl || !indEl) return;
+
+        const p = Math.max(0, Math.min(1, progress));
+        const toEl = toView ? tabRefs.current[toView] : null;
+        clearPreviewAttrs();
+
+        if (toEl) {
+          const left = fromEl.offsetLeft + (toEl.offsetLeft - fromEl.offsetLeft) * p;
+          const width = fromEl.offsetWidth + (toEl.offsetWidth - fromEl.offsetWidth) * p;
+          indEl.style.transition = 'none';
+          indEl.style.transform = `translate3d(${left.toFixed(1)}px, 0, 0) scaleX(${width.toFixed(1)})`;
+          indEl.style.opacity = '1';
+          if (previewCommit) {
+            toEl.setAttribute('data-swipe-preview', 'true');
+            fromEl.setAttribute('data-swipe-soft', 'true');
+          }
+          return;
+        }
+
+        const compress = 1 - p * 0.14;
+        const width = fromEl.offsetWidth * compress;
+        const left =
+          boundarySide === 'end' ? fromEl.offsetLeft + (fromEl.offsetWidth - width) : fromEl.offsetLeft;
+        indEl.style.transition = 'none';
+        indEl.style.transform = `translate3d(${left.toFixed(1)}px, 0, 0) scaleX(${width.toFixed(1)})`;
+        indEl.style.opacity = '1';
+      },
+      reset: (animate = true) => {
+        clearPreviewAttrs();
+        measureAndPlace(activeViewRef.current, animate);
+      },
+    };
+
+    if (indicatorHandleRef) {
+      indicatorHandleRef.current = handle;
+    }
+
+    return () => {
+      disposed = true;
+      ro?.disconnect();
+      window.removeEventListener('resize', syncStatic);
+      if (indicatorHandleRef && indicatorHandleRef.current === handle) {
+        indicatorHandleRef.current = null;
+      }
+    };
+  }, [indicatorHandleRef]);
 
   const selectTabAndFocus = (nextView: WorkspaceView) => {
     onSelectView(nextView);
-    tabRefs.current[nextView]?.focus();
+    tabRefs.current[nextView]?.focus({ preventScroll: true });
+    window.requestAnimationFrame(() => {
+      tabRefs.current[nextView]?.focus({ preventScroll: true });
+    });
   };
 
   const handleTabKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -54,6 +172,7 @@ export function WorkspaceBar({
   return (
     <header className="workspace-bar site-masthead">
       <div
+        ref={tabsRef}
         className="bar-tabs"
         role="tablist"
         aria-label={copy.bar.tabsAriaLabel}
@@ -81,6 +200,7 @@ export function WorkspaceBar({
             </button>
           );
         })}
+        <span ref={indicatorRef} className="bar-tab-indicator" aria-hidden="true" />
       </div>
 
       <div className="bar-actions">

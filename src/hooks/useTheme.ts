@@ -107,7 +107,7 @@ export function useTheme() {
       fadeTimerRef.current = window.setTimeout(() => {
         fadeTimerRef.current = null;
         delete document.documentElement.dataset.themeFade;
-      }, 210);
+      }, 270);
       return;
     }
 
@@ -141,7 +141,7 @@ export function useTheme() {
             ],
           },
           {
-            duration: 380,
+            duration: 560,
             easing: 'cubic-bezier(0.23, 1, 0.32, 1)',
             pseudoElement: '::view-transition-new(root)',
           }

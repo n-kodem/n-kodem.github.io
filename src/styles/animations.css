@@ -212,5 +212,5 @@ html[data-theme-fade='true'] .vat-bottom-dock,
 html[data-theme-fade='true'] .gol-floating-dock,
 html[data-theme-fade='true'] .graph-lens-dock,
 html[data-theme-fade='true'] .graph-hud-controls {
-  transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease;
+  transition: background-color 240ms ease, color 240ms ease, border-color 240ms ease;
 }

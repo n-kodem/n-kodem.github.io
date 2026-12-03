@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import {
   buildTopologySpec,
   hitTestTopologyCell,
@@ -223,8 +223,8 @@ export function AmbientLifeCanvas({ active, resolvedTheme }: AmbientLifeCanvasPr
     };
   }, [prefersReduced]);
 
-  // Immediate theme redraw when switching Dark / Light
-  useEffect(() => {
+  // Immediate synchronous theme redraw before View Transitions snapshot the new state
+  useLayoutEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     canvas.setAttribute('data-theme', resolvedTheme);

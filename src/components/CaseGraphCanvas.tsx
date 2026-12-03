@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from 'react';
 import {
   GRAPH_EDGES,
   GRAPH_ENTITIES,
@@ -1141,8 +1149,8 @@ export function CaseGraphCanvas({
     };
   }, [clampCamera, computeFitCamera, drawCanvas, stepPhysics, syncZoomPct]);
 
-  // Redraw immediately on theme/locale/filter/selection/focus updates
-  useEffect(() => {
+  // Redraw synchronously on theme/locale/filter/selection/focus updates
+  useLayoutEffect(() => {
     extentCacheRef.current.clear();
     drawCanvas();
   }, [resolvedTheme, locale, visibleIds, selectedId, inspectorOpen, hoveredId, keyboardFocusId, drawCanvas]);

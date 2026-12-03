@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from 'react';
 import type { Locale, WorkbenchCopy } from '../data/graphModel';
 import {
   buildTopologySpec,
@@ -213,7 +221,7 @@ export function MultiTopologyLife({
     rebuildSpec(topology, mode, false);
   }, [topology, mode, rebuildSpec]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     drawGrid();
   }, [resolvedTheme, canvasFocused, cursorIdx, drawGrid]);
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { Locale, WorkbenchCopy } from '../data/graphModel';
 import type { ResolvedTheme } from '../hooks/useTheme';
@@ -775,7 +775,7 @@ export function ForceGraphLab({
     return () => ro.disconnect();
   }, [clampCamera, drawCanvas, syncDataZoom, tab]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     drawCanvas();
   }, [resolvedTheme, locale, selectedId, isolateLoop, drawCanvas]);
 

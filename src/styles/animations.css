@@ -58,6 +58,28 @@
     animation-name: stage-slide-in-left;
   }
 
+  /* Theme radial reveal captures masthead + indicator + active canvases atomically with root */
+  html[data-theme-transition='true'] .site-masthead,
+  html[data-theme-transition='true'] .bar-tab-indicator,
+  html[data-theme-transition='true'] .workspace-stage,
+  html[data-theme-transition='true'] .vat-stage {
+    view-transition-name: none !important;
+  }
+
+  html[data-theme-transition='true']::view-transition-old(root),
+  html[data-theme-transition='true']::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+
+  html[data-theme-transition='true']::view-transition-old(root) {
+    z-index: 1;
+  }
+
+  html[data-theme-transition='true']::view-transition-new(root) {
+    z-index: 2;
+  }
+
   @media (min-width: 901px) {
     .inspector-backdrop {
       animation: backdrop-fade-in 180ms var(--ease-out);
@@ -179,4 +201,16 @@
   dialog.command-dialog {
     transition: opacity 140ms ease;
   }
+}
+
+/* Fallback / reduced-motion gentle fade when switching Light / Dark */
+html[data-theme-fade='true'] body,
+html[data-theme-fade='true'] .app-shell,
+html[data-theme-fade='true'] .site-masthead,
+html[data-theme-fade='true'] .dossier-drawer,
+html[data-theme-fade='true'] .vat-bottom-dock,
+html[data-theme-fade='true'] .gol-floating-dock,
+html[data-theme-fade='true'] .graph-lens-dock,
+html[data-theme-fade='true'] .graph-hud-controls {
+  transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease;
 }

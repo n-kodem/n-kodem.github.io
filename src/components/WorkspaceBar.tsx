@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type RefObject } from 'react';
 import type { Locale, WorkbenchCopy, WorkspaceView } from '../data/graphModel';
-import type { ResolvedTheme } from '../hooks/useTheme';
+import type { ResolvedTheme, ThemeTransitionOrigin } from '../hooks/useTheme';
 import { ArrowUpRightIcon, DownloadIcon, GitHubIcon, MoonIcon, SearchIcon, SunIcon } from './Icons';
 
 export interface TabIndicatorHandle {
@@ -18,7 +18,7 @@ interface WorkspaceBarProps {
   locale: Locale;
   onChangeLocale: (next: Locale) => void;
   resolvedTheme: ResolvedTheme;
-  onToggleTheme: () => void;
+  onToggleTheme: (origin?: ThemeTransitionOrigin) => void;
   activeView: WorkspaceView;
   onSelectView: (view: WorkspaceView) => void;
   onOpenPalette: () => void;
@@ -270,7 +270,10 @@ export function WorkspaceBar({
           className="bar-util-btn bar-util-icon theme-toggle"
           aria-label={themeLabel}
           title={themeLabel}
-          onClick={onToggleTheme}
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            onToggleTheme({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+          }}
         >
           <span className="theme-icon-light" aria-hidden="true">
             <MoonIcon size={15} />

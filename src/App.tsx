@@ -166,21 +166,28 @@ export function App() {
       };
       const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       const doc = document as Document & {
-        startViewTransition?: (cb: () => void) => { finished: Promise<void> };
+        startViewTransition?: (cb: () => void) => {
+          ready?: Promise<void>;
+          finished: Promise<void>;
+        };
       };
       if (!doc.startViewTransition || prefersReduced) {
         applySelection();
         restoreLostFocusToStage();
         return;
       }
+      delete document.documentElement.dataset.themeTransition;
       document.documentElement.dataset.navDir = dir;
       const vt = doc.startViewTransition(() => {
         flushSync(applySelection);
       });
-      vt?.finished?.finally(() => {
-        delete document.documentElement.dataset.navDir;
-        restoreLostFocusToStage();
-      });
+      vt?.ready?.catch(() => {});
+      vt?.finished
+        ?.finally(() => {
+          delete document.documentElement.dataset.navDir;
+          restoreLostFocusToStage();
+        })
+        ?.catch(() => {});
     },
     [activeView, commitRouteHash, graphSelectedId]
   );
